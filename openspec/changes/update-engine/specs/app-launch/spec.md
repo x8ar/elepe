@@ -8,6 +8,8 @@ The screen MUST tell the app when it has first been drawn, and MUST tell it when
 
 When the box is closed, Elepé MUST close too, with everything a normal close does, so that the next launch is a fresh one. The one exception: when the box was shown because the wait passed and the screen has become ready in the meantime, with no failure reported, Elepé MUST stay open.
 
+The window MUST NOT cover the box, also when the listener chose "always on top": the window is transparent, so over a blank screen it would cover the box unseen. When the box is opened the window MUST NOT be always on top. When the box is closed and Elepé stays open, the window MUST follow the choice as it is at that moment. The saved choice MUST NOT be written for this.
+
 The box MUST hold these words, and no folder and no internal text:
 
 > Elepé could not show its screen.
@@ -32,6 +34,17 @@ The first line is its heading. The address MUST work as "The box opens what it n
 - GIVEN the box is shown because the wait passed
 - WHEN the screen becomes ready and the listener then closes the box
 - THEN Elepé stays open
+
+#### Scenario: Always on top
+- GIVEN the listener chose "always on top" and the screen does not appear
+- WHEN the box is shown
+- THEN the box is not covered by the window
+- AND the saved choice is unchanged
+
+#### Scenario: Always on top after a slow computer
+- GIVEN the box is shown because the wait passed and the screen has become ready
+- WHEN the listener closes the box
+- THEN the window follows the choice as it is at that moment
 
 #### Scenario: The screen fails later
 - GIVEN the screen was ready and a side is playing

@@ -227,6 +227,21 @@ Head of 3a (`f51a290`), on its own: fmt and clippy pass, `cargo test --workspace
 - The commands call plain functions, which the unit tests call: a `State` needs a mock app, which the library's unit tests do not start.
 - `tests/start_box.rs` shows the screen box first, and its test is now `every_box_one_after_another`.
 
-### Open risk
+### Fix after review: the box and "always on top" (3b)
 
-The box has no owner window. With "always on top" saved, the blank main window stays above it where they overlap. It draws nothing there, but whether it takes the clicks was not checked. The design does not cover it, and no test here can.
+The review took up a risk first left for the rehearsal: the window is transparent, so with "always on top" saved and a blank screen the box would sit behind a window that cannot be seen. Fixed on top, with no commit rewritten (3a is in PR #214): `c48573d` `fix: the box of a blank screen is not hidden behind the window` and `3431aec` `style: wrap a long line in the box test's comment`.
+
+Decision:
+- `ScreenWatch` takes a `TopWindow` (`chosen`, `set_on_top`); the app's is `MainWindow`, wired in `lib.rs`. It has no way to write a preference.
+- The window is lowered before the box's thread starts. `tao` uses `HWND_NOTOPMOST`, which puts a window that stops being topmost above every other ordinary window, so lowering after the box exists would cover it. A window that is not topmost is not moved.
+- Lowering only sends `set_always_on_top`, which does not wait for the main thread, and reads nothing. The choice is read from `PreferencesService::get()` only when restoring, on the box's thread: that lock is held while a save changes the window.
+- It is restored only when Elepé stays open. When the box closes Elepé, or Elepé is already closing, the window is left as it is.
+- Known edge, not handled: if the screen arrives late and the listener saves a setting while the box is still open, that save applies "always on top" again. The window then has a screen and can be seen.
+
+TDD: new cases in `screen.rs` for the order (lowered, box, choice read, raised), no raise when the box closes Elepé, none while closing, and nothing asked of the window with no box. A first RED was only the missing `TopWindow`. With the trait and no calls, 29 passed and 3 failed on the missing `on top: false`. GREEN: lib 715 passed, `log_leaks` 1 passed. `MainWindow` itself has no test: the mock runtime keeps no window level. The order in `run()` test holds its wiring.
+
+Checks on the new head: fmt and clippy pass; `cargo test --workspace --all-features --locked` 1580 passed, 0 failed, 3 ignored; `cargo doc` passes. `pnpm -C ui test`, `lint` and `typecheck` were not run again: nothing under `ui/` changed. `tests/start_box.rs` was not run.
+
+3b is now 701 changed lines (658 added, 43 deleted), from `f51a290`.
+
+Not seen on a real window: whether the box is visible with "always on top" saved. A development copy shows no box, so it takes a release copy: **check it in the step 8 rehearsal**, with the first run after installing.
