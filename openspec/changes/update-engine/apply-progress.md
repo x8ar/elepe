@@ -805,3 +805,82 @@ On 10a (`5ebb881`): fmt, clippy, the tests (1727 passed, 0 failed, 3 ignored), `
 - Step 7: subscribe with `onUpdateState` and then read `updateApi.state()`. The event and an answer of a command can arrive in either order, and nothing in the snapshot says which is newer (there is no revision).
 - Step 7: changes that follow each other at once may be told as the last one only.
 - Step 7: `update_start` can also reject with an `IpcError` (`TurntableStopped`).
+
+## Phase 11: the install step (PR 11, three parts)
+
+Branch `feat/update-install`, on top of phase 10 (`9e5bd25`). Mode: strict TDD. Done: 11.1 to 11.6.
+
+### Commits and the split
+
+1,422 changed lines without `openspec/`. 11a with its tests was 843 as one commit, so it was cut once more: the wiring first, then the step. Three parts, each under 800.
+
+| PR | Commits | Tasks | Changed lines |
+|---|---|---|---|
+| 11a-1 | `5bc4b7f` `refactor: give the update service the turntable along with its source` | part of 11.2 | 133 |
+| 11a-2 | `d9b0f52` `feat: put the record back and write the history before an update installs` | 11.1, 11.2 | 726 |
+| 11b | `6f7c6bd` `feat: a failed install brings the offer back and closing runs no installer`, `719bb26` `feat: a refused or stopped install writes one line with a code` | 11.3 to 11.5 | 607 |
+
+### TDD cycle evidence
+
+| Task | Test | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| Wiring | existing | Unit, integration | 82 passed with the filter `update` after the change | N/A: no behaviour | 1730 passed on `5bc4b7f` | N/A | `cargo fmt` |
+| 11.1, 11.2 | `update/service/tests/install.rs` | Service with the real driver and recorder, paused time | 34 service tests | 12 failed, installing did nothing (11 new, 1 changed) | 94 passed with the filter `update`, after two new tests were corrected: the try of an owed pause clears it when the player reads as absent, and a read runs beside the put-back, not after it | Each stop, both sides of the 10 s, slow and stuck history, error of Spotify | `cargo fmt` |
+| 11.3, 11.4 | the same, `tests/update_commands.rs` | Service; exit handler through a mock app | The above | 5 failed, 47 passed; in `update_commands` 1 failed, 2 passed. "Closed before the file has arrived" is a guard | 100 passed with the filter `update`, after one test moved the clock a day | Both installer problems, panic in download and install, close at four moments | `cargo fmt` |
+| 11.5 | the same, `tests/log_leaks.rs` | Log capture | The above | 3 failed, 54 passed; `log_leaks` 1 failed (two lines missing). The order of an installed update and the silence on closing are guards | 105 passed; `log_leaks` 1 passed | Each code, one line each, no line for the source's own failure | `cargo fmt` |
+
+Checks that the tests bite, each undone afterwards: without the look before the put-back 2 tests failed; without the look after it 1; without `settled()` 1.
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --lib --all-features --locked update`: 105 passed, 0 failed |
+| Runtime harness | N/A: no copy has a source, so no offer exists. The real launch is proven only in step 8 |
+| Rollback boundary | Revert `719bb26`, `6f7c6bd`, `d9b0f52`, then `5bc4b7f`. No stored format, binding or screen changes |
+
+### Checks
+
+| Check | Result on `719bb26` |
+|---|---|
+| `cargo fmt --all --check` | pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | pass |
+| `cargo test --workspace --all-features --locked` | 1754 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | pass |
+| `pnpm -C ui lint` | pass |
+| `pnpm -C ui typecheck` | pass |
+| `pnpm -C ui test` | not run: nothing under `ui/` changed |
+| `pnpm -C ui notices:check` | not run: no `Cargo.toml` or `package.json` changed |
+
+Part heads: `5bc4b7f` passed clippy and the tests (1730 passed; `cargo fmt` changed one line of `service.rs` after that run, then fmt and clippy passed). `d9b0f52` passed fmt, clippy and tests (1742 passed). `6f7c6bd` passed fmt and tests (1749 passed) and clippy. `cargo doc` and the UI checks were run on the last commit only.
+
+### Public surface
+
+- `update::install`: `Listening` (`driver`, `history`) and `Source` (`updates`, `listening`).
+- `UpdateService::new` takes `Option<Source>`, so a source cannot be given without the turntable.
+- `on_run_event` is public, for the test of its order.
+- No IPC command and no binding changed.
+
+### Decisions
+
+- A pause that already waits for a retry stops the update **before** the put-back: the record stays where it is and the pause is still tried.
+- The look after the put-back is reached only when a command comes between the first look and the put-back (a lift whose pause fails); that is what its test does.
+- A pause that is given up (an error that ends the tries) does not stop the update, as an error of Spotify does not.
+- A driver that is gone ends as `Unknown`. A panic in the download or the install ends as `Unknown` too.
+- The closed flag is read once, after everything is put away. A step that finds it says nothing and leaves the machine `Installing`, as closing during a download leaves it `Downloading`: the process is ending.
+- The service starts no blocking thread: `PluginSource::install` has its own.
+- `close()` runs on `ExitRequested` and on `Exit`, as the screen watch does.
+- The service tests use a wrapper of `FakePlayback` that can be slow or answer errors.
+- No CHANGELOG line: nothing is visible and nothing can start.
+
+### Not proven, and known limits
+
+- The real launch, the end of the process and the hook inside `install`: the step 8 rehearsal.
+- Closing Elepé after the flag was read and before the plugin has started the installer (it writes the file first) does not stop the installer, and the plugin then ends the process, perhaps in the middle of the goodbye. The history is written by then.
+- A runout pause that fails in the instant between the first look and the put-back would be forgotten by the put-back and not seen.
+
+### For phases 12, 13 and step 8
+
+- Phase 13: `manage_updates` needs a `Source`: the driver of `TurntableService` (it has no accessor yet) and the managed `Arc<RecorderSink>`, both registered by `manage_listening` before it.
+- Step 8: rehearse closing Elepé right after the yes, with a slow disk if it can be had.
+

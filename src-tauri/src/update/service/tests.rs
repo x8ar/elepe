@@ -548,16 +548,17 @@ async fn two_presses_give_one_download() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_checked_file_of_the_version_with_the_yes_is_ready_to_install() {
+async fn a_checked_file_of_the_version_with_the_yes_is_handed_to_the_installer() {
     let copy = Copy::new();
     let service = copy.downloading().await;
 
     assert!(copy.source.finish_download(Ok(version("1.2.0"))));
     sleep(SECOND).await;
 
+    // The fake installer never starts, so the offer is back at once.
     let snapshot = service.snapshot();
-    assert_eq!(snapshot.phase, Some(Phase::Installing));
-    assert_eq!(snapshot.problem, None);
+    assert_eq!(snapshot.phase, Some(Phase::Offered));
+    assert_eq!(snapshot.problem, Some(Problem::NotLaunched));
     // The look, the download and then the file handed to the source.
     assert_eq!(copy.downloads(), 1);
     assert_eq!(
