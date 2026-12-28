@@ -393,6 +393,7 @@ const HOOKS: &str = "src-tauri/windows/hooks.nsh";
 const TEXTS: &str = "src-tauri/windows/English.nsh";
 const HOOKS_TEST: &str = "src-tauri/windows/hooks-test.nsi";
 const INSTALLER_CHECK: &str = "src-tauri/windows/check-installer.ps1";
+const SIGNATURE_CHECK: &str = "src-tauri/windows/check-signature.ps1";
 
 /// The two lines that guard a deletion, the same ones the installer's template
 /// puts around the data.
@@ -540,7 +541,7 @@ fn the_installer_texts_are_complete_and_calm() {
 /// page. The accent of the name comes from the installer itself.
 #[test]
 fn our_installer_files_are_ascii() {
-    for path in [HOOKS, TEXTS, HOOKS_TEST, INSTALLER_CHECK] {
+    for path in [HOOKS, TEXTS, HOOKS_TEST, INSTALLER_CHECK, SIGNATURE_CHECK] {
         assert!(repo_text(path).is_ascii(), "{path}");
     }
 }
@@ -729,4 +730,233 @@ fn the_installer_check_looks_for_both_texts() {
         script.contains("Get-FileHash -LiteralPath (Join-Path $repo 'LICENSE')"),
         "LICENSE.txt is not compared with LICENSE"
     );
+}
+
+/// The settings of a release build, used with `--config`. No other build reads
+/// them.
+const RELEASE_OVERLAY: &str = "tauri.release.conf.json";
+
+/// Signed update files need the signing key, so only the release overlay asks
+/// for them: every other build works with no key at all.
+#[test]
+fn only_the_release_overlay_asks_for_signed_update_files() {
+    assert_eq!(
+        load(RELEASE_OVERLAY),
+        serde_json::json!({ "bundle": { "createUpdaterArtifacts": true } })
+    );
+    let configs = tauri_configs();
+    assert!(configs.iter().any(|name| name == RELEASE_OVERLAY));
+    for name in configs.iter().filter(|name| *name != RELEASE_OVERLAY) {
+        assert_eq!(
+            load(name)["bundle"].get("createUpdaterArtifacts"),
+            None,
+            "{name}"
+        );
+    }
+}
+
+/// A key in the settings is what every installed copy trusts. There is none
+/// until the real one is there, so no other one can ship.
+#[test]
+fn no_tauri_config_holds_an_updater_section_or_a_key() {
+    for name in tauri_configs() {
+        let config = load(&name);
+        assert_eq!(config["plugins"].get("updater"), None, "{name}");
+        assert!(!config.to_string().contains("pubkey"), "{name} holds a key");
+    }
+}
+
+/// Reads the signature of a made-up file with `check-signature.ps1`, in the
+/// Windows PowerShell that every Windows has.
+#[cfg(windows)]
+mod signature_check {
+    use std::process::{Command, Output};
+
+    use base64::Engine;
+
+    /// The version of the root `Cargo.toml`, which this crate inherits.
+    const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+    /// A signature file as the Tauri CLI writes it: the base64 of the four
+    /// lines of minisign, with this trusted comment and no real signature.
+    fn signature(trusted_comment: &str) -> String {
+        let text = format!(
+            "untrusted comment: signature from tauri secret key\n\
+             made-up signature\n\
+             trusted comment: {trusted_comment}\n\
+             made-up global signature\n"
+        );
+        base64::engine::general_purpose::STANDARD.encode(text)
+    }
+
+    fn comment(version: &str) -> String {
+        format!("timestamp:1\tfile:Elep\u{e9}_{VERSION}_x64-setup.exe\tversion:{version}")
+    }
+
+    /// Runs the script on a folder with these signature files.
+    fn check(files: &[&str]) -> Output {
+        let folder = tempfile::tempdir().unwrap();
+        for (number, content) in files.iter().enumerate() {
+            std::fs::write(folder.path().join(format!("{number}.exe.sig")), content).unwrap();
+        }
+        let script =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("windows/check-signature.ps1");
+        Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+            ])
+            .arg("-File")
+            .arg(script)
+            .arg("-Folder")
+            .arg(folder.path())
+            // Started from PowerShell 7, its module path breaks the older one.
+            .env_remove("PSModulePath")
+            .output()
+            .unwrap()
+    }
+
+    #[track_caller]
+    fn assert_fails(files: &[&str], says: &str) {
+        let output = check(files);
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        assert!(text.contains(says), "{says}: {text}");
+    }
+
+    #[test]
+    fn the_version_of_the_workspace_passes() {
+        let output = check(&[&signature(&comment(VERSION))]);
+
+        let text = String::from_utf8_lossy(&output.stdout);
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(0), "{text}{errors}");
+        assert!(text.contains(&format!("version:{VERSION}")), "{text}");
+    }
+
+    #[test]
+    fn a_signature_without_a_version_fails() {
+        let bare = "timestamp:1\tfile:setup.exe";
+
+        assert_fails(&[&signature(bare)], "holds no version");
+    }
+
+    #[test]
+    fn another_version_fails() {
+        for other in ["0.0.1", &format!("{VERSION}0"), &format!("{VERSION}-rc.1")] {
+            assert_fails(&[&signature(&comment(other))], "another version");
+        }
+    }
+
+    #[test]
+    fn a_file_that_does_not_decode_fails() {
+        for content in ["not base64 at all", "", "aGVsbG8="] {
+            assert_fails(&[content], "cannot be read");
+        }
+    }
+
+    #[test]
+    fn there_must_be_exactly_one_signature_file() {
+        let good = signature(&comment(VERSION));
+
+        assert_fails(&[], "expected one signature file");
+        assert_fails(&[&good, &good], "expected one signature file");
+    }
+}
+
+/// The lines of the `installer` job, without their indentation.
+fn installer_job() -> Vec<String> {
+    let workflow = workflows()
+        .into_iter()
+        .find_map(|(name, text)| (name == "ci.yml").then_some(text))
+        .unwrap();
+    jobs(&workflow)
+        .into_iter()
+        .find_map(|(name, lines)| (name == "installer").then_some(lines))
+        .expect("no installer job")
+        .into_iter()
+        .map(|line| line.trim().to_owned())
+        .collect()
+}
+
+/// The place of the one line that holds `part`.
+#[track_caller]
+fn only_line(lines: &[String], part: &str) -> usize {
+    let found: Vec<_> = (0..lines.len())
+        .filter(|&i| lines[i].contains(part))
+        .collect();
+    assert_eq!(found.len(), 1, "{part}: {found:?}");
+    found[0]
+}
+
+/// The key that signs in CI is made for the run and thrown away with it. Its
+/// password is masked before it is used, and lives in one step only.
+#[test]
+fn the_installer_is_signed_with_a_key_made_for_the_run_and_deleted() {
+    let job = installer_job();
+
+    let random = only_line(&job, "password=$(openssl rand -hex 32)");
+    assert_eq!(job[random + 1], "echo \"::add-mask::$password\"");
+    let folder = only_line(&job, "keys=\"$RUNNER_TEMP/elepe-throwaway-key\"");
+    let generate = only_line(&job, "tauri signer generate");
+    assert_eq!(
+        job[generate],
+        "pnpm tauri signer generate --ci -p \"$password\" -w \"$keys/key\" >/dev/null 2>&1"
+    );
+    // The only build: it takes the release overlay and the throwaway public key.
+    let build = only_line(&job, "tauri build");
+    assert_eq!(
+        job[build],
+        "pnpm tauri build --ci --config src-tauri/tauri.release.conf.json --config \"$keys/public.conf.json\" -- --locked"
+    );
+    assert_eq!(
+        job[build - 2..build],
+        [
+            "TAURI_SIGNING_PRIVATE_KEY=\"$keys/key\" \\",
+            "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=\"$password\" \\",
+        ]
+    );
+    assert!(folder < generate && random < generate && generate < build);
+    // One step: from the password to the build no other one starts.
+    assert!(
+        !job[random..build].iter().any(|line| line.starts_with("- ")),
+        "the password leaves its step"
+    );
+    for line in &job {
+        assert!(!line.contains("GITHUB_ENV"), "{line}");
+        assert!(!line.contains("GITHUB_OUTPUT"), "{line}");
+    }
+
+    let delete = only_line(&job, "run: rm -rf \"$RUNNER_TEMP/elepe-throwaway-key\"");
+    assert_eq!(
+        job[delete - 3..delete],
+        [
+            "- name: Delete the throwaway key",
+            "if: always()",
+            "shell: bash"
+        ]
+    );
+    assert!(build < delete);
+}
+
+#[test]
+fn the_installer_job_checks_the_signed_version() {
+    let job = installer_job();
+
+    let check = only_line(&job, "check-signature.ps1");
+    assert_eq!(
+        job[check],
+        "run: ./src-tauri/windows/check-signature.ps1 -Folder target/release/bundle/nsis"
+    );
+    assert!(only_line(&job, "tauri build") < check);
+}
+
+/// The release key is never in CI: no workflow has a secret to read.
+#[test]
+fn no_workflow_reads_a_secret() {
+    for (name, text) in workflows() {
+        assert!(!text.contains("secrets"), "{name}");
+    }
 }

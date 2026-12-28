@@ -313,3 +313,85 @@ The property test `nothing_downloads_or_installs_without_a_yes_for_that_version`
 - Phase 8: write `lastCheck` only when `look` answers true; give the saved skip to `Updates::new`; save it when `skip` answers true. `looked` answers `None` for a look that was dropped, which gets no log line.
 - Phase 8: the fake source has no script for a source that never answers or reports in steps; add them with the tests that need them.
 - Phase 9: the adapter reads version texts with `parse_version`.
+
+## Phase 5: release overlay and proof of the signed version (PR 5)
+
+Branch `feat/signed-release-proof`, on top of phase 4 (`b22dc1c`). Mode: strict TDD. Done: 5.1 to 5.6 and 5.8. **Open: 5.7**, measured on the CI run.
+
+### What the CLI source says (2.12.1)
+
+Read at the public tag `tauri-cli-v2.12.1`, not built or run. Paths are under `crates/tauri-cli/src/`.
+
+| Question | Answer |
+|---|---|
+| Does `tauri build` write `version:`? | **Yes.** `bundle.rs:312`: `sign_file(&secret_key, path, Some(settings.version_string()))`. `version_string` is the package version (`crates/tauri-bundler/src/bundle/settings.rs:1229`), from the config or else from `Cargo.toml` (`interface/rust.rs:1072`) |
+| Trusted comment | `helpers/updater_signature.rs:161` to `171`: `timestamp:<seconds>\tfile:<file name>`, then `\tversion:<version>` when one is given. Fields apart by tabs, version last |
+| `.sig` file | `helpers/updater_signature.rs:142` to `187`: named after the bundle plus `.sig`; holds the base64 of the whole minisign signature box (untrusted comment, signature, `trusted comment: ...`, global signature) |
+| `signer generate` | `signer/generate.rs:380` to `391`: `-p/--password`, `-w/--write-keys <path>`, `-f/--force`, `--ci` (also read from `CI`). With `--ci` and no password, an empty one. With `-w` only the two paths are printed (`408` to `411`); the public half goes to `<path>.pub` (`save_keypair`, `updater_signature.rs:91`) |
+| What the build reads | `bundle.rs:283` to `300`: `TAURI_SIGNING_PRIVATE_KEY` (the key or a path to it) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. With `--ci` and no password, an empty one |
+| Is a public key needed? | **Yes.** `interface/rust.rs:851` to `862`: with `createUpdaterArtifacts` on, no `plugins.updater` section is an error, and `pubkey` is required. A key id that does not match the private key is only a warning (`bundle.rs:313`) |
+| `--config <file>` | `lib.rs:50` to `83`: the file is read when the arguments are parsed, so a relative path is from the folder the command runs in |
+
+So design item 3 is as assumed in the source. The CI run still has to show it.
+
+### Commits
+
+- `a45a277` `build: only a release build asks for signed update files` (5.1, 5.2)
+- `ba5688c` `build: a script that requires the version in an update signature` (5.3, 5.4)
+- `b6d25e6` `ci: the installer is signed with a throwaway key and its version checked` (5.5, 5.6)
+
+### TDD cycle evidence
+
+| Task | Test | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| 5.1, 5.2 | `config_tests.rs` | Settings | `config` tests: 38 passed | 1 failed (overlay not found), 39 passed; the absence test is a guard and passed | 40 passed | Every other config, listed from the folder | None |
+| 5.3, 5.4 | `config_tests.rs`, `signature_check` | Script, Windows only | The 40 above | 5 failed of 5: the script is not there (exit -196608) | 45 passed | No version, three other versions, three unreadable files, none and two files | `cargo fmt` |
+| 5.5, 5.6 | `config_tests.rs` | Workflow text | The 45 above | 2 failed, 46 passed; `no_workflow_reads_a_secret` is a guard and passed | 48 passed | Mask order, one step, deletion, no secrets | `cargo fmt` |
+
+### Work unit evidence
+
+| Evidence | Value |
+|---|---|
+| Focused test | `cargo test -p elepe --all-features --locked --lib config`: 48 passed, 0 failed |
+| Runtime harness | The `installer` CI job, not run yet (5.7). Locally: the script run on made-up files in PowerShell 7.7 and Windows PowerShell 5.1 (pass: exit 0; not decodable: exit 1). No installer was built and no key was generated on this machine |
+| Rollback boundary | Revert the three commits: the overlay, the script and the workflow steps. No copy changes |
+
+### Checks
+
+| Check | Result on `b6d25e6` |
+|---|---|
+| `cargo fmt --all --check` | pass |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | pass |
+| `cargo test --workspace --all-features --locked` | 1624 passed, 0 failed, 3 ignored |
+| `cargo doc --workspace --exclude elepe --no-deps --all-features` with `-D warnings` | pass |
+| `pnpm -C ui lint` | pass |
+| `pnpm -C ui typecheck` | pass |
+| `pnpm -C ui test` | not run: nothing under `ui/` changed |
+| `pnpm -C ui notices:check` | pass, on the content of `ba5688c`; `THIRD-PARTY-NOTICES.txt` unchanged |
+| Workflow parsed as YAML; the build step with `bash -n` | pass |
+| `check-signature.ps1` with the PowerShell parser, 7.7 and 5.1 | 0 errors |
+
+`a45a277` on its own: fmt, clippy and tests (1616 passed) pass. `ba5688c`: fmt, clippy and tests (1621 passed) pass.
+
+### Line count
+
+Base: `b22dc1c`, the head of phase 4. Without `openspec/` and `Cargo.lock`: 328 changed lines (325 added, 3 deleted). Limit 800, so the planned split 5a and 5b is not needed.
+
+### Decisions
+
+- The signed build **replaces** the ordinary one in the `installer` job, as design section 12 says, so the job builds once. The builds with no key are the `tauri-shell` and `windows` jobs.
+- Key, password and build are one step: the password is only a shell variable and the environment of the build. The key files are in `RUNNER_TEMP` and are deleted by a step with `if: always()`.
+- The public half goes in a config file made beside the key. Nothing is committed.
+- `check-signature.ps1` takes `-Folder` and requires exactly one `.sig` there, so the workflow does not spell the accented file name. It reads the trusted comment and does not verify the signature (that is PR 9).
+- The script tests run Windows PowerShell 5.1, which every Windows has; the workflow step runs PowerShell 7.
+- `base64` 0.22.1 is a new development dependency of `elepe`, for the made-up files. It was already in `Cargo.lock` and ships already.
+- Added beyond the task: a step that lists the sizes in the bundle folder, for 5.7.
+- The cache step does not keep the signed files: `rust-cache` (`src/cleanup.ts`, `v2`) keeps only `build`, `.fingerprint` and `deps` of a profile.
+- `docs/development.md` is left for 13.11.
+
+### For 5.7, in the log of the `installer` job
+
+1. `Build the installer, signed with a throwaway key`: ends with `1 updater signature at:`.
+2. `The signature carries the version`: a `trusted comment:` line ending in `version:1.0.0`, then `carries version:1.0.0`.
+3. `Size of the installer`: the two files and their sizes. The job's time is on the run page.
+4. The whole log: no `dW50cnVzdGVk` (how a key or signature starts in base64), no password (a masked one shows as `***`).
