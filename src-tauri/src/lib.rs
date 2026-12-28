@@ -60,6 +60,7 @@ mod json_file;
 pub mod log;
 pub mod preferences;
 pub mod runtime;
+pub mod screen;
 pub mod start;
 pub mod storage;
 pub mod turntable_host;
