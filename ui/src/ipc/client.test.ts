@@ -6,6 +6,7 @@ import {
   historyApi,
   logApi,
   preferencesApi,
+  screenApi,
   shelfApi,
   spotifyPagesApi,
   turntableApi,
@@ -48,6 +49,20 @@ describe("authApi", () => {
     expect(sent).toEqual([
       { command: "auth_login", payload: {} },
       { command: "auth_login", payload: { clientId: "  as typed " } },
+    ]);
+  });
+});
+
+describe("screenApi", () => {
+  it("says ready and failed without arguments", async () => {
+    const sent = backend(() => null);
+
+    await screenApi.ready();
+    await screenApi.failed();
+
+    expect(sent).toEqual([
+      { command: "screen_ready", payload: {} },
+      { command: "screen_failed", payload: {} },
     ]);
   });
 });

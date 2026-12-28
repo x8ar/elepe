@@ -96,6 +96,12 @@ export const logApi = {
   openFolder: () => call<void>("log_folder_open"),
 };
 
+/** What the screen says about itself. Neither call takes anything. */
+export const screenApi = {
+  ready: () => call<void>("screen_ready"),
+  failed: () => call<void>("screen_failed"),
+};
+
 /** The display preferences. The backend owns the file and applies always-on-top itself. */
 export const preferencesApi = {
   get: () => call<Preferences>("preferences_get"),

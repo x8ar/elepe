@@ -103,11 +103,11 @@ Serves: app-launch "What the box says", "The box opens what it names". Design de
 
 Serves: app-launch "A screen that does not appear or stops working" (signals); local-log (screen lines). Design decisions 8, 10, 11.
 
-- [ ] 2.1 RED: in the new `src-tauri/src/commands/screen.rs` tests: `screen_ready` and `screen_failed` take no argument, write one fixed line each (a failure as a warning) and answer nothing. In `src-tauri/src/config_tests.rs`: the exact command list holds `allow-screen-failed` and `allow-screen-ready`. In `src-tauri/tests/log_leaks.rs`: both flows write no planted value. Fails because the commands and permissions do not exist.
-- [ ] 2.2 GREEN: create `src-tauri/src/commands/screen.rs`; name it in `src-tauri/src/commands/mod.rs`, `src-tauri/build.rs` (`COMMANDS`), `src-tauri/src/lib.rs` (`generate_handler!`) and `src-tauri/capabilities/default.json`. Commit with 2.1.
-- [ ] 2.3 RED: create `ui/src/features/screen/screenSignals.test.tsx`: ready is sent after the first commit and not before; not sent when the drawn tree throws while drawing; an uncaught error sends failed with no text; a rejected call is swallowed; a second effect run (StrictMode) is harmless. In `ui/src/ipc/client.test.ts`: the two calls take no argument. Fails because neither the component nor the calls exist. No `requestAnimationFrame`.
-- [ ] 2.4 GREEN: create `ui/src/features/screen/ScreenReady.tsx` (beside `<App/>`, `useEffect`) and `ui/src/features/screen/screenSignals.ts`; add the calls in `ui/src/ipc/client.ts`; in `ui/src/main.tsx` render `ScreenReady` and pass `onUncaughtError` to `createRoot`. Commit with 2.3.
-- [ ] 2.5 Full checks and line count; record both.
+- [x] 2.1 RED: in the new `src-tauri/src/commands/screen.rs` tests: `screen_ready` and `screen_failed` take no argument, write one fixed line each (a failure as a warning) and answer nothing. In `src-tauri/src/config_tests.rs`: the exact command list holds `allow-screen-failed` and `allow-screen-ready`. In `src-tauri/tests/log_leaks.rs`: both flows write no planted value. Fails because the commands and permissions do not exist.
+- [x] 2.2 GREEN: create `src-tauri/src/commands/screen.rs`; name it in `src-tauri/src/commands/mod.rs`, `src-tauri/build.rs` (`COMMANDS`), `src-tauri/src/lib.rs` (`generate_handler!`) and `src-tauri/capabilities/default.json`. Commit with 2.1.
+- [x] 2.3 RED: create `ui/src/features/screen/screenSignals.test.tsx`: ready is sent after the first commit and not before; not sent when the drawn tree throws while drawing; an uncaught error sends failed with no text; a rejected call is swallowed; a second effect run (StrictMode) is harmless. In `ui/src/ipc/client.test.ts`: the two calls take no argument. Fails because neither the component nor the calls exist. No `requestAnimationFrame`.
+- [x] 2.4 GREEN: create `ui/src/features/screen/ScreenReady.tsx` (beside `<App/>`, `useEffect`) and `ui/src/features/screen/screenSignals.ts`; add the calls in `ui/src/ipc/client.ts`; in `ui/src/main.tsx` render `ScreenReady` and pass `onUncaughtError` to `createRoot`. Commit with 2.3.
+- [x] 2.5 Full checks and line count; record both.
 
 **STOP 2.** Safe to merge alone: two signals that only write a log line; no box yet, no visual change.
 

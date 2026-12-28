@@ -9,10 +9,11 @@
 //! (`volume_get`, `volume_set`), the display preferences (`preferences_get`,
 //! `preferences_set`, `window_sizes`), the
 //! listening history (`history_recent`, `history_albums`), the log folder
-//! (`log_folder_open`) and Spotify's page for developers
-//! (`spotify_dashboard_open`). Tokens never leave
-//! `elepe-spotify`. The turntable driver starts with the app but plays
-//! nothing until the listener drops the needle.
+//! (`log_folder_open`), Spotify's page for developers
+//! (`spotify_dashboard_open`) and what the screen says about itself
+//! (`screen_ready`, `screen_failed`). Tokens never leave `elepe-spotify`. The
+//! turntable driver starts with the app but plays nothing until the listener
+//! drops the needle.
 //!
 //! [`identity`] decides which folder and login this copy uses,
 //! [`instance`] what a second launch of it does, [`log`] what it writes down
@@ -324,6 +325,8 @@ pub fn run() {
             commands::preferences::preferences_set,
             commands::preferences::window_sizes,
             commands::log::log_folder_open,
+            commands::screen::screen_ready,
+            commands::screen::screen_failed,
         ])
         .build(settings);
     // Before the log is open when the failure is early: then only the box says.
