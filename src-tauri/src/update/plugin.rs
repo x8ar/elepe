@@ -32,6 +32,8 @@ use elepe_core::update::{
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_updater::{Error, Update, Updater, UpdaterExt};
 
+use super::service::code;
+
 #[cfg(test)]
 mod tests;
 
@@ -160,13 +162,20 @@ impl<R: Runtime> UpdateSource for PluginSource<R> {
     }
 
     async fn install(&self, package: Package) -> Problem {
-        // Without the update of its version, nothing can be checked or saved.
-        let Some(update) = self.offered(package.version()) else {
-            return Problem::NotSaved;
+        let problem = match self.offered(package.version()) {
+            Some(update) => {
+                // The error itself goes nowhere: it can name a path.
+                let _ = self.hand_over(update, package.into_bytes()).await;
+                install_problem(self.launching.load(Ordering::SeqCst))
+            }
+            // Without the update of its version, nothing can be saved.
+            None => Problem::NotSaved,
         };
-        // The error itself goes nowhere: it can name a path.
-        let _ = self.hand_over(update, package.into_bytes()).await;
-        install_problem(self.launching.load(Ordering::SeqCst))
+        tracing::warn!(
+            code = code(problem),
+            "the installer of an update did not start"
+        );
+        problem
     }
 }
 

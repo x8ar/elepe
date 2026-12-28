@@ -4,12 +4,14 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use elepe_core::update::{Package, Problem, Progress, Received, UpdateSource, Version};
+use elepe_core::model::UtcMillis;
+use elepe_core::testing::FakeClock;
+use elepe_core::update::{Package, Phase, Problem, Progress, Received, UpdateSource, Version};
 use minisign::{KeyAlgorithm, KeyPair};
 use serde_json::{Value, json};
 use tauri::App;
@@ -21,6 +23,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::{PluginSource, install_problem, installer_starting, problem};
 use crate::test_log::Log;
+use crate::update::service::UpdateService;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -688,4 +691,152 @@ mod installing {
         assert_eq!(offer.source.install(package).await, Problem::NotSaved);
         Ok(())
     }
+}
+
+/// Planted in the answer, in the file address and so in the errors. None of it
+/// may reach the log.
+const MARKER: &str = "marker-planted-by-the-test";
+
+/// A service at `RUNNING` whose source is `source`.
+fn service(source: PluginSource<MockRuntime>, dir: &std::path::Path) -> UpdateService {
+    UpdateService::new(
+        Version::new(1, 1, 0),
+        Some(Arc::new(source)),
+        dir,
+        Arc::new(FakeClock::new(UtcMillis(1_766_620_800_000))),
+    )
+}
+
+/// The lines of this module and of the service, and no marker or address in
+/// any line.
+fn assert_nothing_planted_in(lines: &[String]) {
+    for line in lines {
+        for planted in [MARKER, "127.0.0.1", "setup.exe", "http"] {
+            assert!(!line.contains(planted), "{planted} is in: {line}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_look_that_fails_writes_a_code_and_nothing_of_the_answer() -> TestResult {
+    Log::listen();
+    let server = stand_in(json_body(
+        &json!({ "version": "1.2.0", "platforms": MARKER }),
+    ))
+    .await;
+    let app = copy(RUNNING, &address(&server), "")?;
+    let source = PluginSource::local(app.handle().clone());
+    // The plugin's own error quotes the answer.
+    let Err(error) = source.updater()?.check().await else {
+        return Err("the look was taken".into());
+    };
+    assert!(error.to_string().contains(MARKER), "{error}");
+
+    let dir = tempfile::tempdir()?;
+    service(source, dir.path()).check().await;
+
+    let lines = Log::lines();
+    assert_eq!(
+        lines,
+        ["WARN elepe_lib::update::service: a look for an update failed code=\"BadAnswer\""]
+    );
+    assert_nothing_planted_in(&lines);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_download_that_fails_writes_a_code_and_nothing_of_the_answer() -> TestResult {
+    Log::listen();
+    let signer = Signer::new()?;
+    let signature = signer.sign(FILE, &comment(&format!("9.9.9-{MARKER}")))?;
+    let server = MockServer::start().await;
+    let file = format!("{}/{MARKER}/setup.exe", server.uri());
+    let mut body = answer("1.2.0", &file, &signature);
+    body["notes"] = json!(MARKER);
+    Mock::given(method("GET"))
+        .and(path("/latest.json"))
+        .respond_with(json_body(&body))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(FILE))
+        .mount(&server)
+        .await;
+    let app = copy(RUNNING, &address(&server), &signer.public()?)?;
+    let source = PluginSource::local(app.handle().clone());
+    assert_eq!(source.look().await, Ok(Some(Version::new(1, 2, 0))));
+    let update = source
+        .offered(&Version::new(1, 2, 0))
+        .ok_or("no update is kept")?;
+    let Err(error) = update.download(|_, _| {}, || {}).await else {
+        return Err("the file was taken".into());
+    };
+    assert!(error.to_string().contains(MARKER), "{error}");
+
+    let dir = tempfile::tempdir()?;
+    let service = service(source, dir.path());
+    let mut changes = service.changes();
+    service.check().await;
+    service.start(&Version::new(1, 2, 0), false);
+    tokio::time::timeout(
+        PATIENCE,
+        changes.wait_for(|now| now.problem.is_some() && now.phase == Some(Phase::Offered)),
+    )
+    .await??;
+
+    let lines = Log::lines();
+    assert_eq!(
+        lines,
+        [
+            "INFO elepe_lib::update::service: a look for an update ended code=\"Offer\"",
+            "WARN elepe_lib::update::service: the download of an update failed \
+             code=\"WrongVersion\"",
+        ]
+    );
+    assert_nothing_planted_in(&lines);
+    Ok(())
+}
+
+/// The error of an install is of the plugin's own words or names a path on this
+/// computer, so nothing can be planted in it from outside. What is checked is
+/// that the line holds a code and nothing else.
+#[cfg(windows)]
+#[tokio::test]
+async fn an_install_that_fails_writes_a_code_and_nothing_of_the_answer() -> TestResult {
+    let signer = Signer::new()?;
+    let signature = signer.sign(FILE, &comment("1.2.0"))?;
+    let server = MockServer::start().await;
+    let file = format!("{}/{MARKER}/setup.exe", server.uri());
+    Mock::given(method("GET"))
+        .and(path("/latest.json"))
+        .respond_with(json_body(&answer("1.2.0", &file, &signature)))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(FILE))
+        .mount(&server)
+        .await;
+    let app = copy(RUNNING, &address(&server), &signer.public()?)?;
+    let source = PluginSource::local(app.handle().clone());
+    assert_eq!(source.look().await, Ok(Some(Version::new(1, 2, 0))));
+    let version = Version::new(1, 2, 0);
+    let package = source
+        .download(&version, quiet())
+        .await
+        .map_err(|problem| format!("{problem:?}"))?;
+    assert!(!FILE.starts_with(b"MZ"));
+
+    Log::listen();
+    assert_eq!(source.install(package).await, Problem::NotSaved);
+
+    let lines = Log::lines();
+    assert_eq!(
+        lines,
+        [
+            "WARN elepe_lib::update::plugin: the installer of an update did not start \
+          code=\"NotSaved\""
+        ]
+    );
+    assert_nothing_planted_in(&lines);
+    Ok(())
 }
