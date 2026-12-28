@@ -10,10 +10,10 @@ use std::thread;
 
 use winsafe::{self as w, co};
 
-use super::{StartBox, Target};
+use super::{BoxContent, Target};
 
 /// Shows `content` under `title` and returns when it is closed.
-pub(super) fn show(title: &str, content: &StartBox) {
+pub(super) fn show(title: &str, content: &BoxContent) {
     let (title_of_box, content_of_box) = (title.to_owned(), content.clone());
     // On a thread of its own, while this one waits: a dialog runs a message
     // loop, which on the main thread could enter Tauri's window code again.
@@ -25,7 +25,7 @@ pub(super) fn show(title: &str, content: &StartBox) {
 }
 
 /// The box with links, or else the plain one.
-fn draw(title: &str, content: &StartBox) {
+fn draw(title: &str, content: &BoxContent) {
     present(
         || with_links(title, content),
         || plain(title, &content.plain()),
@@ -49,7 +49,7 @@ pub(super) fn links_can_be_shown() -> bool {
 }
 
 /// The task dialog. False when it could not be shown.
-pub(super) fn with_links(title: &str, content: &StartBox) -> bool {
+pub(super) fn with_links(title: &str, content: &BoxContent) -> bool {
     if !links_can_be_shown() {
         return false;
     }
@@ -62,7 +62,7 @@ pub(super) fn with_links(title: &str, content: &StartBox) -> bool {
         common_buttons: co::TDCBF::OK,
         window_title: Some(title),
         main_icon: w::IconIdTd::Td(co::TD_ICON::ERROR),
-        main_instruction: Some(StartBox::HEADING),
+        main_instruction: Some(content.heading()),
         content: Some(&linked),
         callback: Some(Box::new(move |_, notification| {
             if let w::Tdn::HyperlinkClicked(word) = notification {
@@ -77,7 +77,7 @@ pub(super) fn with_links(title: &str, content: &StartBox) -> bool {
 
 /// Opens what the link `word` names. One that cannot be opened does nothing:
 /// the address and the folder can still be read.
-fn follow(content: &StartBox, word: &str) {
+fn follow(content: &BoxContent, word: &str) {
     // No app may exist yet, so the folder is asked for as Tauri asks for it
     // and the opener is used without its plugin.
     let opened = match content.target(word, dirs::data_local_dir().as_deref()) {
