@@ -43,7 +43,7 @@ CI MUST run the linter, with warnings as errors, and all tests of the whole work
 
 ### Requirement: The installer is built and checked in CI
 
-CI MUST build the installer on `main`, on demand, and in pull requests that change packaging (the bundle settings, the installer's own files, the shipped text files, the CI workflow or the lockfiles). The check MUST fail unless the build gives exactly one installer, with the version of the root `Cargo.toml`. The installer of a higher version that "One version over another is checked in CI" needs is built apart, after that check, and only for that test. CI MUST NOT upload or publish the installer.
+CI MUST build the installer on `main`, on demand, and in pull requests that change packaging (the bundle settings, the installer's own files, the shipped text files, the CI workflow or the lockfiles). The check MUST fail unless the build gives exactly one installer, with the version of the root `Cargo.toml`. The installer of a higher version that "One version over another is checked in CI" needs is kept in a folder of its own and is only for that test. CI MUST NOT upload or publish the installer.
 
 #### Scenario: A broken packaging change
 - GIVEN a pull request that breaks the installer's own files or the packaging settings

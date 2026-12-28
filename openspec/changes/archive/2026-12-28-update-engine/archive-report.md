@@ -48,7 +48,7 @@ Checks of the merge: every requirement that the deltas do not name is unchanged 
 
 ## Contradiction resolved
 
-`release-build`, "The installer is built and checked in CI", asked for exactly one installer, while "One version over another is checked in CI" needs a second one of a higher version. The first now says that the second is built apart, after its check, and only for that test. This is what the CI does; no behavior changed.
+`release-build`, "The installer is built and checked in CI", asked for exactly one installer, while "One version over another is checked in CI" needs a second one of a higher version. The first now says that the second is kept in a folder of its own and is only for that test. This is what the CI does; no behavior changed.
 
 ## Open tasks
 
