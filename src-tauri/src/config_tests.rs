@@ -730,3 +730,37 @@ fn the_installer_check_looks_for_both_texts() {
         "LICENSE.txt is not compared with LICENSE"
     );
 }
+
+/// The settings of a release build, used with `--config`. No other build reads
+/// them.
+const RELEASE_OVERLAY: &str = "tauri.release.conf.json";
+
+/// Signed update files need the signing key, so only the release overlay asks
+/// for them: every other build works with no key at all.
+#[test]
+fn only_the_release_overlay_asks_for_signed_update_files() {
+    assert_eq!(
+        load(RELEASE_OVERLAY),
+        serde_json::json!({ "bundle": { "createUpdaterArtifacts": true } })
+    );
+    let configs = tauri_configs();
+    assert!(configs.iter().any(|name| name == RELEASE_OVERLAY));
+    for name in configs.iter().filter(|name| *name != RELEASE_OVERLAY) {
+        assert_eq!(
+            load(name)["bundle"].get("createUpdaterArtifacts"),
+            None,
+            "{name}"
+        );
+    }
+}
+
+/// A key in the settings is what every installed copy trusts. There is none
+/// until the real one is there, so no other one can ship.
+#[test]
+fn no_tauri_config_holds_an_updater_section_or_a_key() {
+    for name in tauri_configs() {
+        let config = load(&name);
+        assert_eq!(config["plugins"].get("updater"), None, "{name}");
+        assert!(!config.to_string().contains("pubkey"), "{name} holds a key");
+    }
+}
