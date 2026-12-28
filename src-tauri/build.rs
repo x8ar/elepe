@@ -33,6 +33,8 @@ const COMMANDS: &[&str] = &[
     "preferences_set",
     "window_sizes",
     "log_folder_open",
+    "screen_ready",
+    "screen_failed",
 ];
 
 fn windows_msvc() -> bool {

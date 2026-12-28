@@ -44,6 +44,7 @@ use elepe_lib::client_id::{self, ClientIdStore};
 use elepe_lib::commands::auth::{AuthService, EnteredClientId, LoginAnswer};
 use elepe_lib::commands::error::IpcError;
 use elepe_lib::commands::preferences::PreferencesService;
+use elepe_lib::commands::screen;
 use elepe_lib::commands::shelf::ShelfService;
 use elepe_lib::identity::Identity;
 use elepe_lib::log;
@@ -66,7 +67,10 @@ use elepe_spotify::playback::SpotifyPlayback;
 use elepe_spotify::profile::SpotifyProfile;
 use elepe_store::{OpenFailure, StoreError};
 use serde_json::{Value, json};
-use tauri::test::{mock_builder, mock_context, noop_assets};
+use tauri::http::HeaderMap;
+use tauri::ipc::{CallbackFn, InvokeBody};
+use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets};
+use tauri::webview::InvokeRequest;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::layer::SubscriberExt;
@@ -1130,9 +1134,44 @@ fn client_id_flow(files: &std::path::Path) -> TestResult {
     Ok(())
 }
 
+/// The two signals of the screen, sent through Tauri's own argument handling by
+/// a page that adds everything an error could quote. Neither command takes an
+/// argument, so none of it is read.
+fn screen_flow() -> TestResult {
+    let app = mock_builder()
+        .invoke_handler(tauri::generate_handler![
+            screen::screen_ready,
+            screen::screen_failed
+        ])
+        .build(mock_context(noop_assets()))?;
+    let webview = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default()).build()?;
+    let origin = if cfg!(any(windows, target_os = "android")) {
+        "http://tauri.localhost"
+    } else {
+        "tauri://localhost"
+    };
+    for command in ["screen_ready", "screen_failed"] {
+        let request = InvokeRequest {
+            cmd: command.into(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: origin.parse()?,
+            body: InvokeBody::Json(json!({ "error": secrets(), "stack": MARKER })),
+            headers: HeaderMap::default(),
+            invoke_key: INVOKE_KEY.to_string(),
+        };
+        if let Err(refused) = get_ipc_response(&webview, request) {
+            return Err(format!("{command} was refused: {refused}").into());
+        }
+    }
+    Ok(())
+}
+
 /// The sentences the flows must have written. `a command failed` belongs to the
 /// shelf and playback flows as much as to the errors.
-const EXPECTED: [&str; 37] = [
+const EXPECTED: [&str; 39] = [
+    "the screen is ready",
+    "the screen reported that it failed",
     "the port variable is not a port and is not used",
     "a Client ID was checked with Spotify outcome=known",
     "a Client ID was checked with Spotify outcome=unknown",
@@ -1200,6 +1239,7 @@ async fn nothing_planted_reaches_the_log() -> TestResult {
     change_flow(&world, &files.path().join(USER).join("change")).await?;
     shelf_flow(&world, &data).await?;
     playback_flow(&world).await?;
+    screen_flow()?;
 
     let all = kept(&files.path().join("data").join("logs"));
     let lines: Vec<&str> = all.lines().collect();
