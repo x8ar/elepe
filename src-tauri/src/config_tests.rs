@@ -897,6 +897,103 @@ fn only_line(lines: &[String], part: &str) -> usize {
     found[0]
 }
 
+const SIGNED_BUILD: &str = "tauri build --ci --config src-tauri/tauri.release.conf.json";
+const SECOND_BUILD: &str = "tauri build --ci --config \"$second/version.conf.json\" -- --locked";
+
+/// Its version is given on the runner, since no committed setting holds one. The
+/// first installer is moved aside, so that each folder holds one.
+#[test]
+fn the_installer_job_builds_a_second_installer_of_a_higher_version() {
+    let job = installer_job();
+
+    let first = only_line(&job, SIGNED_BUILD);
+    let aside = only_line(
+        &job,
+        "mv target/release/bundle/nsis \"$RUNNER_TEMP/elepe-first-installer\"",
+    );
+    let folder = only_line(&job, "second=\"$RUNNER_TEMP/elepe-second-version\"");
+    let file = only_line(
+        &job,
+        "printf '{\"version\":\"999.0.0\"}\\n' > \"$second/version.conf.json\"",
+    );
+    let second = only_line(&job, SECOND_BUILD);
+    let check = only_line(&job, "run: ./src-tauri/windows/check-installer.ps1");
+
+    assert!(first < aside && aside < second, "not kept aside in time");
+    assert!(folder < file && file < second);
+    assert!(second < check);
+}
+
+/// Every file of the listener, and the login, before an installer of a higher
+/// version runs as an update runs it, and each of them unchanged after it.
+#[test]
+fn the_installer_check_keeps_the_listeners_files_over_a_higher_version() {
+    let script = repo_text(INSTALLER_CHECK);
+    let lines: Vec<_> = script.lines().map(str::trim).collect();
+
+    for name in [
+        "marker.txt",
+        crate::preferences::FILE_NAME,
+        crate::update::file::FILE_NAME,
+        crate::client_id::FILE_NAME,
+        crate::storage::DATABASE_FILE,
+        "logs/elepe.log",
+        "backups/elepe-schema-1-0Z.db",
+    ] {
+        assert!(
+            script.contains(&format!("'{name}'")),
+            "{name} is not planted"
+        );
+    }
+    for part in [
+        "Join-Path $env:RUNNER_TEMP 'elepe-first-installer'",
+        "Join-Path $env:RUNNER_TEMP 'elepe-second-version/version.conf.json'",
+        "[semver]$secondVersion -gt [semver]$version",
+        "Invoke-Program $secondInstaller @('/P', '/UPDATE')",
+    ] {
+        assert!(script.contains(part), "{part}");
+    }
+    let update = lines
+        .iter()
+        .position(|line| line.contains("Invoke-Program $secondInstaller"))
+        .unwrap();
+    for line in [
+        "Assert-Version $secondVersion $step",
+        "Assert-Unchanged $step",
+    ] {
+        assert!(lines[update..].contains(&line), "{line}");
+    }
+    let unchanged = script_function(&script, "Assert-Unchanged");
+    assert!(
+        unchanged.iter().any(|line| line.contains("Get-FileHash"))
+            && unchanged.contains(&"Assert-Kept $After"),
+        "{unchanged:?}"
+    );
+    // The program's own version: the registry is written even if it was kept.
+    let version = script_function(&script, "Assert-Version");
+    assert!(
+        version
+            .iter()
+            .any(|line| line.contains("VersionInfo.ProductVersion")),
+        "{version:?}"
+    );
+}
+
+/// A started release copy would open the shelf and contact the real address.
+#[test]
+fn the_installer_check_never_starts_the_program() {
+    let script = repo_text(INSTALLER_CHECK);
+
+    assert!(!script.contains("'/R'"), "asks to reopen");
+    assert!(!script.contains("Start-Process"));
+    for line in script
+        .lines()
+        .filter(|line| line.contains("Invoke-Program"))
+    {
+        assert!(!line.contains("elepe.exe"), "{line}");
+    }
+}
+
 /// The key that signs in CI is made for the run and thrown away with it. Its
 /// password is masked before it is used, and lives in one step only.
 #[test]
@@ -911,8 +1008,8 @@ fn the_installer_is_signed_with_a_key_made_for_the_run_and_deleted() {
         job[generate],
         "pnpm tauri signer generate --ci -p \"$password\" -w \"$keys/key\" >/dev/null 2>&1"
     );
-    // The only build: it takes the release overlay and the throwaway public key.
-    let build = only_line(&job, "tauri build");
+    // The signed build: it takes the release overlay and the throwaway public key.
+    let build = only_line(&job, SIGNED_BUILD);
     assert_eq!(
         job[build],
         "pnpm tauri build --ci --config src-tauri/tauri.release.conf.json --config \"$keys/public.conf.json\" -- --locked"
@@ -944,7 +1041,7 @@ fn the_installer_is_signed_with_a_key_made_for_the_run_and_deleted() {
             "shell: bash"
         ]
     );
-    assert!(build < delete);
+    assert!(only_line(&job, SECOND_BUILD) < delete);
 }
 
 #[test]
@@ -954,9 +1051,9 @@ fn the_installer_job_checks_the_signed_version() {
     let check = only_line(&job, "check-signature.ps1");
     assert_eq!(
         job[check],
-        "run: ./src-tauri/windows/check-signature.ps1 -Folder target/release/bundle/nsis"
+        "run: ./src-tauri/windows/check-signature.ps1 -Folder \"$env:RUNNER_TEMP/elepe-first-installer\""
     );
-    assert!(only_line(&job, "tauri build") < check);
+    assert!(only_line(&job, SIGNED_BUILD) < check);
 }
 
 /// The release key is never in CI: no workflow has a secret to read.
@@ -965,4 +1062,116 @@ fn no_workflow_reads_a_secret() {
     for (name, text) in workflows() {
         assert!(!text.contains("secrets"), "{name}");
     }
+}
+
+/// The lines of one function of a script, without their indentation, up to the
+/// brace that closes it.
+fn script_function<'a>(script: &'a str, name: &str) -> Vec<&'a str> {
+    let start = format!("function {name}");
+    script
+        .lines()
+        .skip_while(|line| !line.starts_with(&start))
+        .skip(1)
+        .take_while(|line| *line != "}")
+        .map(str::trim)
+        .collect()
+}
+
+/// An update always says `/UPDATE`. Without it, a passive install over the same
+/// version runs the old uninstaller, which no update does.
+#[test]
+fn the_installer_check_installs_over_the_way_an_update_does() {
+    let script = repo_text(INSTALLER_CHECK);
+    let lines: Vec<_> = script.lines().map(str::trim).collect();
+
+    for line in [
+        "foreach ($mode in @{ Flag = '/S'; Over = @('/S') }, @{ Flag = '/P'; Over = @('/P', '/UPDATE') }) {",
+        "@{ Name = \"install $($mode.Over) over it\"; Arguments = $mode.Over }",
+    ] {
+        assert!(lines.contains(&line), "{line}");
+    }
+}
+
+/// A box that nobody can close must fail the run soon, and say what it was.
+#[test]
+fn a_program_that_does_not_end_is_described_before_it_is_stopped() {
+    let script = repo_text(INSTALLER_CHECK);
+    assert!(
+        script
+            .lines()
+            .any(|line| line == "$processLimitMs = 90 * 1000"),
+        "another limit"
+    );
+
+    let run = script_function(&script, "Invoke-Program");
+    let place = |part: &str| {
+        run.iter()
+            .position(|line| line.contains(part))
+            .unwrap_or_else(|| panic!("no {part}: {run:?}"))
+    };
+    let described = place("Write-Stuck $process.Id");
+    assert!(place("WaitForExit($processLimitMs)") < described);
+    assert!(described < place("$process.Kill($true)"));
+    assert!(place("$process.Kill($true)") < place("did not end in time"));
+
+    // The uninstaller goes on in a copy, which has a limit of its own.
+    let wait = script_function(&script, "Wait-Uninstalled");
+    assert!(
+        wait.iter().any(|line| line.starts_with("Write-Stuck ")),
+        "{wait:?}"
+    );
+}
+
+/// Describing what is stuck reads names and window texts only, and nothing in it
+/// may take the place of the failure it describes.
+#[test]
+fn describing_a_stuck_program_never_hides_the_failure() {
+    let script = repo_text(INSTALLER_CHECK);
+    let body = script_function(&script, "Write-Stuck");
+
+    assert_eq!(body.first(), Some(&"try {"), "{body:?}");
+    assert!(
+        body.iter().any(|line| line.starts_with("catch {")),
+        "{body:?}"
+    );
+    assert!(
+        !body.iter().any(|line| line.contains("CommandLine")),
+        "{body:?}"
+    );
+    // Compiled on every run, so that it cannot break unseen until a hang.
+    assert!(
+        script.lines().any(|line| line.starts_with("Add-Type ")),
+        "the window reader is not compiled at the start"
+    );
+}
+
+/// A check that cannot fail proves nothing, so the run takes a planted file
+/// away, rewrites it and asks for the old number, and each must be refused.
+#[test]
+fn the_installer_check_proves_that_its_update_checks_can_fail() {
+    let script = repo_text(INSTALLER_CHECK);
+    let lines: Vec<_> = script.lines().map(str::trim).collect();
+    let after_update = lines
+        .iter()
+        .position(|line| line.contains("Invoke-Program $secondInstaller"))
+        .unwrap();
+    let after = &lines[after_update..];
+
+    for line in [
+        "Remove-Item -LiteralPath $file",
+        "Assert-Refused { Assert-Unchanged 'a removal' } '*preferences.json is gone*'",
+        "Set-Content -LiteralPath $file -Value 'rewritten'",
+        "Assert-Refused { Assert-Unchanged 'a rewrite' } '*preferences.json changed*'",
+        "Assert-Refused { Assert-Version $version 'the update' } \"the program is version $secondVersion, not $version*\"",
+    ] {
+        assert!(after.contains(&line), "{line}");
+    }
+    // Only the expected failure counts: any other one is a failure of its own.
+    let refused = script_function(&script, "Assert-Refused");
+    assert!(
+        refused.contains(
+            &"Assert-That ($said -clike $Expected) \"the check said '$said', not '$Expected'\""
+        ),
+        "{refused:?}"
+    );
 }
