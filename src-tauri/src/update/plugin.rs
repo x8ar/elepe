@@ -19,7 +19,9 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
-use elepe_core::update::{Package, Problem, Progress, UpdateSource, Version, parse_version};
+use elepe_core::update::{
+    Package, Problem, Progress, Received, UpdateSource, Version, parse_version,
+};
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_updater::{Error, Update, Updater, UpdaterExt};
 
@@ -111,11 +113,24 @@ impl<R: Runtime> UpdateSource for PluginSource<R> {
         Ok(Some(version))
     }
 
-    async fn download(&self, version: &Version, _progress: Progress) -> Result<Package, Problem> {
-        if self.offered(version).is_none() {
-            return Err(Problem::WrongVersion);
-        }
-        Err(Problem::Unknown)
+    /// The plugin reads the file, then checks the signature and, as the
+    /// settings ask, the signed version. It is all one future: dropping it
+    /// closes the connection and drops every byte.
+    async fn download(&self, version: &Version, progress: Progress) -> Result<Package, Problem> {
+        // The offer of another version would be another file.
+        let update = self.offered(version).ok_or(Problem::WrongVersion)?;
+        let mut bytes = 0_u64;
+        let file = update
+            .download(
+                |chunk, total| {
+                    bytes = bytes.saturating_add(u64::try_from(chunk).unwrap_or(u64::MAX));
+                    progress.report(Received { bytes, total });
+                },
+                || {},
+            )
+            .await
+            .map_err(|error| problem(&error))?;
+        Ok(Package::new(version.clone(), file))
     }
 
     async fn install(&self, _package: Package) -> Problem {
