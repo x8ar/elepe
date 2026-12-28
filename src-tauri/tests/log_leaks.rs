@@ -53,7 +53,7 @@ use elepe_lib::log::writer::{MAX_LINE, Writer};
 use elepe_lib::manage_preferences;
 use elepe_lib::preferences::{FILE_NAME, Preferences, PreferencesFile};
 use elepe_lib::runtime::{DriverHandle, Event, EventSink, Poller, RuntimeClock, driver};
-use elepe_lib::screen::ScreenWatch;
+use elepe_lib::screen::{ScreenWatch, TopWindow};
 use elepe_lib::start::{BoxContent, Notice};
 use elepe_lib::storage::{self, Storage};
 use elepe_lib::window::Fit;
@@ -1143,12 +1143,20 @@ impl Notice for NoBox {
     fn show(&self, _title: &str, _content: &BoxContent) {}
 }
 
+impl TopWindow for NoBox {
+    fn chosen(&self) -> bool {
+        false
+    }
+
+    fn set_on_top(&self, _on_top: bool) {}
+}
+
 /// The two signals of the screen, sent through Tauri's own argument handling by
 /// a page that adds everything an error could quote. Neither command takes an
 /// argument, so none of it is read. Then a wait that no screen answers.
 async fn screen_flow() -> TestResult {
     let app = mock_builder()
-        .manage(ScreenWatch::new(Arc::new(NoBox), |_| {}))
+        .manage(ScreenWatch::new(Arc::new(NoBox), Arc::new(NoBox), |_| {}))
         .invoke_handler(tauri::generate_handler![
             screen::screen_ready,
             screen::screen_failed
@@ -1175,7 +1183,7 @@ async fn screen_flow() -> TestResult {
         }
     }
     tokio::time::pause();
-    ScreenWatch::new(Arc::new(NoBox), |_| {})
+    ScreenWatch::new(Arc::new(NoBox), Arc::new(NoBox), |_| {})
         .wait(Identity::Release)
         .await;
     tokio::time::resume();

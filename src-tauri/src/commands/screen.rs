@@ -40,6 +40,7 @@ mod tests {
 
     use super::*;
     use crate::identity::Identity;
+    use crate::screen::TopWindow;
     use crate::start::{BoxContent, Notice};
     use crate::test_log::Log;
 
@@ -57,9 +58,19 @@ mod tests {
         }
     }
 
+    impl TopWindow for Asked {
+        fn chosen(&self) -> bool {
+            false
+        }
+
+        fn set_on_top(&self, _on_top: bool) {}
+    }
+
     fn watch() -> (ScreenWatch, std::sync::mpsc::Receiver<()>) {
         let (asked, boxes) = channel();
-        (ScreenWatch::new(Arc::new(Asked(asked)), |_| {}), boxes)
+        let window = Arc::new(Asked(asked.clone()));
+        let watch = ScreenWatch::new(Arc::new(Asked(asked)), window, |_| {});
+        (watch, boxes)
     }
 
     #[tokio::test(start_paused = true)]

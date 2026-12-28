@@ -47,7 +47,7 @@ use commands::volume::{self, VolumeService};
 use identity::Identity;
 use preferences::{Preferences, PreferencesFile};
 use runtime::{Poller, RecorderSink, RuntimeClock};
-use screen::ScreenWatch;
+use screen::{MainWindow, ScreenWatch};
 use start::StartFailure;
 use window::{Fit, FitWindow};
 
@@ -255,9 +255,11 @@ pub fn run() {
             // Before the window, so that what the screen says has somewhere
             // to go from its first word.
             let handle = app.handle().clone();
-            app.manage(ScreenWatch::new(Arc::new(start::MessageBox), move |code| {
-                handle.exit(code);
-            }));
+            app.manage(ScreenWatch::new(
+                Arc::new(start::MessageBox),
+                Arc::new(MainWindow(app.handle().clone())),
+                move |code| handle.exit(code),
+            ));
             // Before the database, the login and the poller, so that a start
             // that fails at the window has touched none of them.
             let window = main_window(app.handle())

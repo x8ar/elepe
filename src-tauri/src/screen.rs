@@ -12,6 +12,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use tauri::{AppHandle, Manager, Runtime};
+
+use crate::MAIN_WINDOW;
+use crate::commands::preferences::PreferencesService;
 use crate::identity::Identity;
 use crate::start::{BoxContent, Notice};
 
@@ -104,6 +108,35 @@ impl Screen {
     }
 }
 
+/// The main window as the box needs it. It can be always on top, and it is
+/// transparent: with a blank screen it would cover the box unseen.
+pub trait TopWindow: Send + Sync {
+    /// The listener's "always on top" choice, as it is now.
+    fn chosen(&self) -> bool;
+    /// Puts the window among the topmost ones or takes it out, without waiting
+    /// for the main thread. A refusal is ignored.
+    fn set_on_top(&self, on_top: bool);
+}
+
+/// The one window of the running app.
+pub struct MainWindow<R: Runtime>(pub AppHandle<R>);
+
+impl<R: Runtime> TopWindow for MainWindow<R> {
+    fn chosen(&self) -> bool {
+        self.0
+            .try_state::<PreferencesService>()
+            .is_some_and(|service| service.get().always_on_top)
+    }
+
+    fn set_on_top(&self, on_top: bool) {
+        // Neither asks the window anything: a question would wait for the main
+        // thread, and the box must not.
+        if let Some(window) = self.0.get_webview_window(MAIN_WINDOW) {
+            let _ = window.set_always_on_top(on_top);
+        }
+    }
+}
+
 /// The wait and the box of this run. A clone is the same watch.
 #[derive(Clone)]
 pub struct ScreenWatch {
@@ -113,17 +146,23 @@ pub struct ScreenWatch {
 struct Inner {
     state: Mutex<Screen>,
     notice: Arc<dyn Notice>,
+    window: Arc<dyn TopWindow>,
     exit: Box<dyn Fn(i32) + Send + Sync>,
 }
 
 impl ScreenWatch {
-    /// A watch that shows its box with `notice` and closes Elepé with `exit`,
-    /// which takes the exit code.
-    pub fn new(notice: Arc<dyn Notice>, exit: impl Fn(i32) + Send + Sync + 'static) -> Self {
+    /// A watch that shows its box with `notice`, keeps `window` from covering
+    /// it and closes Elepé with `exit`, which takes the exit code.
+    pub fn new(
+        notice: Arc<dyn Notice>,
+        window: Arc<dyn TopWindow>,
+        exit: impl Fn(i32) + Send + Sync + 'static,
+    ) -> Self {
         Self {
             inner: Arc::new(Inner {
                 state: Mutex::default(),
                 notice,
+                window,
                 exit: Box::new(exit),
             }),
         }
@@ -175,14 +214,24 @@ impl ScreenWatch {
         if due == Due::NotReady {
             tracing::warn!("the screen was not ready in time");
         }
+        // Sent before the box is there: a window that leaves the topmost ones
+        // goes above every other window, and would go above the box too.
+        self.inner.window.set_on_top(false);
         let watch = self.clone();
         let started = thread::Builder::new().spawn(move || {
             let content = BoxContent::screen_not_shown();
             watch.inner.notice.show("Elepé", &content);
             // Asked now and not before: the screen may have arrived meanwhile.
-            let closes = watch.state().closes_with_box();
+            let (closes, closing) = {
+                let state = watch.state();
+                (state.closes_with_box(), state.closing)
+            };
             if closes {
                 (watch.inner.exit)(0);
+            } else if !closing {
+                // Elepé stays: the window gets the choice of this moment.
+                let chosen = watch.inner.window.chosen();
+                watch.inner.window.set_on_top(chosen);
             }
         });
         // With no thread there is no box, and nothing else to tell.
@@ -192,6 +241,7 @@ impl ScreenWatch {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
     use std::sync::{Arc, Mutex, PoisonError};
     use std::thread::{self, ThreadId};
@@ -206,14 +256,54 @@ mod tests {
     /// How long a test waits for a thread of its own before it gives up.
     const PATIENCE: Duration = Duration::from_secs(10);
 
+    /// What was asked of the window, the box and the exit, in order.
+    #[derive(Clone, Default)]
+    struct Events(Arc<Mutex<Vec<String>>>);
+
+    impl Events {
+        fn add(&self, event: impl Into<String>) {
+            self.0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(event.into());
+        }
+
+        fn all(&self) -> Vec<String> {
+            self.0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone()
+        }
+    }
+
+    /// The main window, with the listener's choice, which can change while a
+    /// box is open.
+    struct FakeWindow {
+        events: Events,
+        chosen: Arc<AtomicBool>,
+    }
+
+    impl TopWindow for FakeWindow {
+        fn chosen(&self) -> bool {
+            self.events.add("choice read");
+            self.chosen.load(Ordering::SeqCst)
+        }
+
+        fn set_on_top(&self, on_top: bool) {
+            self.events.add(format!("on top: {on_top}"));
+        }
+    }
+
     /// A box that says it was shown and stays open until the test closes it.
     struct FakeBox {
         shown: Sender<(String, String, ThreadId)>,
         closed: Mutex<Receiver<()>>,
+        events: Events,
     }
 
     impl Notice for FakeBox {
         fn show(&self, title: &str, content: &BoxContent) {
+            self.events.add("box");
             let _ = self
                 .shown
                 .send((title.to_owned(), content.plain(), thread::current().id()));
@@ -222,12 +312,14 @@ mod tests {
         }
     }
 
-    /// A watch over a fake box and a fake exit.
+    /// A watch over a fake box, window and exit.
     struct Rig {
         watch: ScreenWatch,
         shown: Receiver<(String, String, ThreadId)>,
         close: Sender<()>,
         exits: Receiver<i32>,
+        events: Events,
+        chosen: Arc<AtomicBool>,
     }
 
     impl Rig {
@@ -235,11 +327,20 @@ mod tests {
             let (show, shown) = channel();
             let (close, closed) = channel();
             let (exit, exits) = channel();
+            let events = Events::default();
+            let chosen = Arc::new(AtomicBool::new(false));
             let notice = FakeBox {
                 shown: show,
                 closed: Mutex::new(closed),
+                events: events.clone(),
             };
-            let watch = ScreenWatch::new(Arc::new(notice), move |code| {
+            let window = FakeWindow {
+                events: events.clone(),
+                chosen: chosen.clone(),
+            };
+            let exited = events.clone();
+            let watch = ScreenWatch::new(Arc::new(notice), Arc::new(window), move |code| {
+                exited.add("exit");
                 let _ = exit.send(code);
             });
             Self {
@@ -247,6 +348,8 @@ mod tests {
                 shown,
                 close,
                 exits,
+                events,
+                chosen,
             }
         }
 
@@ -485,6 +588,7 @@ mod tests {
 
         assert!(wait.is_finished());
         assert!(rig.no_box());
+        assert_eq!(rig.events.all(), [""; 0]);
         assert_eq!(Log::lines(), [""; 0]);
     }
 
@@ -573,7 +677,51 @@ mod tests {
         rig.watch.closing();
         rig.close.send(()).unwrap();
 
+        let events = rig.events.clone();
         assert_eq!(rig.exits(), [0_i32; 0]);
+        assert_eq!(events.all(), ["on top: false", "box"]);
+    }
+
+    /// The window is transparent: left on top over a blank screen, it would
+    /// cover the box unseen. It is lowered first, since a window that leaves
+    /// the topmost ones goes above every other window. When Elepé stays open,
+    /// it gets the choice of that moment, read only then.
+    #[tokio::test(start_paused = true)]
+    async fn the_window_is_not_on_top_while_the_box_is_open_and_is_again_after() {
+        let rig = Rig::new();
+        rig.show_window(Identity::Release);
+        pass(20).await;
+        rig.open_box();
+        assert_eq!(rig.events.all(), ["on top: false", "box"]);
+
+        rig.watch.ready();
+        rig.chosen.store(true, Ordering::SeqCst);
+        rig.close.send(()).unwrap();
+
+        let events = rig.events.clone();
+        assert_eq!(rig.exits(), [0_i32; 0]);
+        assert_eq!(
+            events.all(),
+            ["on top: false", "box", "choice read", "on top: true"]
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_box_that_closes_elepe_does_not_raise_the_window_again() {
+        let rig = Rig::new();
+        rig.chosen.store(true, Ordering::SeqCst);
+        rig.show_window(Identity::Release);
+        pass(1).await;
+
+        rig.watch.failed();
+        rig.open_box();
+        rig.close.send(()).unwrap();
+        // The wait ends at its next tick, and lets go of the watch.
+        pass(1).await;
+
+        let events = rig.events.clone();
+        assert_eq!(rig.exits(), [0]);
+        assert_eq!(events.all(), ["on top: false", "box", "exit"]);
     }
 
     /// A computer that slept does not wake to a box.
@@ -615,7 +763,8 @@ mod tests {
         let put_back = at("put_back_for_exit()");
 
         assert!(managed < window && shown < wait && closing < put_back);
-        at("handle.exit(code);");
+        at("move |code| handle.exit(code)");
+        at("MainWindow(app.handle().clone())");
         assert!(!run_source().contains("process::exit"));
     }
 }
