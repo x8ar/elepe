@@ -2,7 +2,7 @@
 
 `plate-digits.otf` is the font of the side counter on the speed plate (R2-D4).
 It is generated from the plate glyphs in `ui/scripts/art/sheets/glyphs.mjs`
-(`PLATE_GLYPHS`) by `ui/scripts/art/plate-font.mjs`: do not edit the file. Run
+(`PLATE_GLYPHS`) by `ui/scripts/art/fonts.mjs`: do not edit the file. Run
 `pnpm -C ui font` to write it again, and `pnpm -C ui font:check` (also run by
 CI) fails when the committed bytes differ from a fresh build.
 

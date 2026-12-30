@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CLEAR, INK, MIST } from "../draw.mjs";
-import { CLOSE, GEAR_SMALL, MINIMIZE, PIN, PIN_SOLID } from "./glyphs.mjs";
+import { CLOSE, GEAR_SMALL, MINIMIZE, NEWS, PIN, PIN_SOLID, UPDATE } from "./glyphs.mjs";
 import titlebar, { TITLEBAR_FRAMES } from "./titlebar.mjs";
 import { frameReader, itIsASheet, layout } from "./testkit";
 
@@ -18,7 +18,13 @@ const NAMES = [
   "pin-on",
   "settings",
   "settings-pressed",
+  "update",
+  "update-pressed",
+  "news",
+  "news-pressed",
 ];
+/** The keys that come and go: light while idle, so they stand apart from the four that stay. */
+const LIGHT: Record<string, string[]> = { update: UPDATE, news: NEWS };
 const GLYPHS: Record<string, string[]> = {
   minimize: MINIMIZE,
   close: CLOSE,
@@ -36,10 +42,10 @@ const glyphOf = (index: number, glyphTone: number) => {
 
 describe("titlebar sheet", () => {
   itIsASheet(titlebar, {
-    count: 9,
+    count: 13,
     frame: { w: SIZE, h: SIZE },
     anchor: { x: 0, y: 0 },
-    hash: "f62a49b437cced1047afa36438fd3130c8c1a22f3cf3853f5cd88750d5fa0f05",
+    hash: "1053059700fb359c588ecf5c76be39813b5dc13fcb6f4e14ae2bd5c0330102fd",
   });
 
   it("names its frames in the order the UI looks them up", () => {
@@ -106,6 +112,16 @@ describe("titlebar sheet", () => {
     const index = NAMES.indexOf("pin-on");
     expect(glyphOf(index, INK)).toEqual(PIN_SOLID);
     expect(frameReader(canvas, SIZE, index).at(1, 1)).toBe(MIST);
+  });
+
+  it("draws the update and news keys the other way round: ink on mist, and mist on ink while pressed", () => {
+    for (const [name, glyph] of Object.entries(LIGHT)) {
+      const idle = NAMES.indexOf(name);
+      expect([name, glyphOf(idle, INK)]).toEqual([name, glyph]);
+      expect(frameReader(canvas, SIZE, idle).at(1, 1)).toBe(MIST);
+      expect([name, glyphOf(idle + 1, MIST)]).toEqual([name, glyph]);
+      expect(frameReader(canvas, SIZE, idle + 1).at(1, 1)).toBe(INK);
+    }
   });
 
   it("is different in every frame", () => {

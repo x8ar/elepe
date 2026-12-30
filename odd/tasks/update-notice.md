@@ -44,3 +44,4 @@ Assumptions (mine, not asked for word by word):
 - The pictures are in the maintainer's own folder and the prototype on the local branch `proto/update-notice`, which is never merged.
 - Two blinks within 4 seconds, and not more: accessibility guidance asks that nothing blinks for more than 5 seconds with no way to stop it.
 - T1: 1.1.0 itself has to write the version it was opened with, or the update to the next one could not tell an update from a first install.
+- T2: the word is live text in a small font built from pixel glyphs, as the plate counter is, so it stays real text and can be translated once its letters are drawn. The two keys are four new frames of the `titlebar` sheet; the nine old frames did not change. The sheet waits for the maintainer's `art:approve`.
