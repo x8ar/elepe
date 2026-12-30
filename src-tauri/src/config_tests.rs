@@ -113,6 +113,7 @@ fn the_webview_may_call_exactly_the_app_commands_besides_window_controls() {
             "allow-log-folder-open",
             "allow-preferences-get",
             "allow-preferences-set",
+            "allow-release-notes-open",
             "allow-screen-failed",
             "allow-screen-ready",
             "allow-shelf-list",

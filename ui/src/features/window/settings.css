@@ -1,5 +1,5 @@
 /* The settings panel: the `settings` rect (placed by .placed) holding one row
-   per control (two switches, the window size key, the account and Log out, the log folder key), with the layout's gap (2 art px) between them. It sits above the
+   per control in three named groups, with the layout's gap (2 art px) between them. It sits above the
    display and the platter, above the top bar's z-index of 1, and above the panel stage (3) and the trip overlay (4), so the
    dither and the dissolving shelf never lie over it (R3-8). Rows are
    counted by settingsRows(), never measured. */
@@ -28,15 +28,9 @@
   background: var(--elepe-color-mist);
 }
 
-.settings__account {
+/* The name of a group. */
+.settings__group {
   flex: none;
-}
-
-/* The line of the Client ID row and the failure of the log key: each row is one line high also while it is empty, so
-   showing it moves nothing. */
-.settings__line,
-.settings__failure {
-  min-height: 1lh;
 }
 
 /* Settings reaches row 295, so it takes the right and bottom edges of every full-height panel: `mist`, as `.device__panel`
@@ -46,9 +40,9 @@
   border-color: var(--elepe-color-ink) var(--elepe-color-mist) var(--elepe-color-mist) var(--elepe-color-ink);
 }
 
-/* The log key, its failure row and Close rest on the bottom edge of the rect. The spare room is above the log key, which
-   keeps it away from Log out: a slip there would log the listener out. The only auto margin, so the three stay together. */
-.settings .settings__log-key {
+/* Close rests on the bottom edge of the rect. All the spare room is above it, where the line shows: the only auto margin,
+   so the groups stay together. */
+.settings .close-key {
   margin-top: auto;
 }
 
@@ -61,6 +55,11 @@
   padding: 0;
   font-size: inherit;
   font-weight: normal;
+}
+
+/* The same space before each group; after the rule above, which takes the margins off. */
+.settings .settings__group {
+  margin-top: calc(4 * var(--px, 1px));
 }
 
 .settings h2:focus {

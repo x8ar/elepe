@@ -143,8 +143,16 @@ describe("the news", () => {
         "Uninstalling keeps your shelf and history.",
         "Elepé tells you when a new version is ready.",
       ],
-      keys: [],
+      keys: ["notes"],
       close: true,
+    });
+  });
+
+  it("say when the full notes did not open", () => {
+    expect(pageFor("news", offered(), true)).toMatchObject({
+      body: "Your browser did not open. Try again.",
+      alert: true,
+      keys: ["notes"],
     });
   });
 

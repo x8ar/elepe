@@ -45,7 +45,7 @@ When a new version has to change how your shelf and history are saved, Elepé fi
 
 - When a new version is ready, a key with an arrow shows at the top. Press it to update now, leave it for later or skip that version. Nothing is downloaded without your yes.
 - Elepé does not update while a side is playing: lift the needle first. It closes, updates and opens again by itself, and your shelf and history are kept.
-- After an update, a key with an "i" shows what is new.
+- After an update, a key with an "i" shows what is new, and "Full notes on GitHub" opens the whole list in your browser.
 - "Updates" in Settings shows your version and looks for a new one when you ask. By itself, Elepé asks GitHub when you open it and once a day.
 
 ### Uninstalling
@@ -56,6 +56,7 @@ When a new version has to change how your shelf and history are saved, Elepé fi
 
 ### Also fixed
 
+- Settings is in three groups: the display, your Spotify account and Elepé, with "Updates" and "Open log folder" together.
 - If Elepé cannot open your shelf and history, for example because a newer version saved them or another program is using the file, a message now says why and where your files are, and Elepé closes. Its links open the folder and, when you need a newer version, the download page. Before, its window opened and only said that your shelf could not be read or written.
 - If Elepé cannot start, its message now shows where to download the newest version.
 - If the screen of Elepé stays blank, a message now shows where to download the newest version.

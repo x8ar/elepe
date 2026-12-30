@@ -328,13 +328,13 @@ describe("App and the Spotify Client ID row", () => {
 
     await user.click(row());
 
-    expect(screen.getByText("Log out first to change it.")).toHaveAttribute("role", "status");
+    expect(screen.getByText("Log out to change your Client ID.")).toHaveAttribute("role", "status");
     expect(row()).toHaveFocus();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(acts(commands)).toEqual([]);
     await user.keyboard("{Escape}");
     await openSettings(user);
-    expect(screen.queryByText("Log out first to change it.")).toBeNull();
+    expect(screen.queryByText("Log out to change your Client ID.")).toBeNull();
   });
 
   it("a line that no longer applies goes: the login ends under it", async () => {
@@ -347,7 +347,7 @@ describe("App and the Spotify Client ID row", () => {
 
     await tell({ state: "logged_out", ended: true });
 
-    expect(screen.queryByText("Log out first to change it.")).toBeNull();
+    expect(screen.queryByText("Log out to change your Client ID.")).toBeNull();
     expect(panel()).not.toBeNull();
   });
 
@@ -361,7 +361,7 @@ describe("App and the Spotify Client ID row", () => {
 
     await user.click(row());
 
-    expect(screen.getByText("Put the record back first.")).toHaveAttribute("role", "status");
+    expect(screen.getByText("Put the record back to change your Client ID.")).toHaveAttribute("role", "status");
     expect(panel()).not.toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(commands.slice(before)).toEqual([]);

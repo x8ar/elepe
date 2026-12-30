@@ -40,10 +40,10 @@ export const DASHBOARD_ADDRESS = ["https://developer.spotify.", "com/dashboard"]
 /** The row in Settings that changes the Client ID, which it never shows. */
 export const SETTINGS_ROW = "Spotify Client ID";
 
-/** The line under that row: why it cannot be changed now. */
+/** The line at the end of Settings: why the Client ID cannot be changed now. It names it, because it is not beside its row. */
 export const SETTINGS_LINE = {
-  connected: "Log out first to change it.",
-  record: "Put the record back first.",
+  connected: `Log out to change your ${CLIENT_ID_LABEL}.`,
+  record: `Put the record back to change your ${CLIENT_ID_LABEL}.`,
 } as const;
 
 /** A page of the guide, whose keys move between pages or act. */

@@ -93,6 +93,11 @@ export const spotifyPagesApi = {
   openDashboard: () => call<void>("spotify_dashboard_open"),
 };
 
+/** The page of this version on GitHub. The backend holds the address: nothing here names one. */
+export const releaseApi = {
+  openNotes: () => call<void>("release_notes_open"),
+};
+
 /** The log of this copy. The backend chooses the folder: nothing here names a path. */
 export const logApi = {
   openFolder: () => call<void>("log_folder_open"),

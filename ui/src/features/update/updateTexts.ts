@@ -18,6 +18,7 @@ export const KEYS = {
   skip: "Skip this version",
   look: "Look now",
   news: "What's new",
+  notes: "Full notes on GitHub",
 } as const;
 
 /** The keys of the top bar: their names, and the words beside them. */
@@ -37,6 +38,7 @@ export const TEXTS = {
   looking: "Looking for a new version...",
   lookFailed: "GitHub did not answer.",
   whenItLooks: "Elepé asks GitHub when you open it and once a day.",
+  notesFailed: "Your browser did not open. Try again.",
   off: "This copy does not look for updates.",
 } as const;
 

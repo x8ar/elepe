@@ -240,9 +240,9 @@ describe("each view's row budget fits its layout.json box", () => {
     expect(settingsRows(m, false)).toBeLessThanOrEqual(settingsInner().h);
   });
 
-  // The row's line has one line of room kept for it, so it must never take two.
-  it.each(CASES)("each line of the Client ID row takes one line of the settings panel at $name", ({ m }) => {
-    for (const line of Object.values(SETTINGS_LINE)) expect(wrapLines(line, settingsInner().w, m), line).toBe(1);
+  // `settingsRows` counts two lines for it.
+  it.each(CASES)("each line of the Client ID row takes at most two lines of the settings panel at $name", ({ m }) => {
+    for (const line of Object.values(SETTINGS_LINE)) expect(wrapLines(line, settingsInner().w, m), line).toBeLessThanOrEqual(2);
   });
 
   it.each(CASES)("the strip holds a row of keys at $name", ({ m }) => {

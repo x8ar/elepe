@@ -6,6 +6,7 @@ import {
   historyApi,
   logApi,
   preferencesApi,
+  releaseApi,
   screenApi,
   shelfApi,
   spotifyPagesApi,
@@ -359,6 +360,16 @@ describe("spotifyPagesApi", () => {
     const failure = await spotifyPagesApi.openDashboard().catch((error: unknown) => error);
 
     expect((failure as IpcFailure).error.code).toBe("BROWSER_UNAVAILABLE");
+  });
+});
+
+describe("releaseApi", () => {
+  it("opens the notes with no argument: the backend holds the address", async () => {
+    const sent = backend(() => null);
+
+    await releaseApi.openNotes();
+
+    expect(sent).toEqual([{ command: "release_notes_open", payload: {} }]);
   });
 });
 

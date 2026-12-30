@@ -114,7 +114,7 @@ describe("UpdateView", () => {
     setup(NEWS_PAGE);
 
     expect(screen.getAllByRole("listitem")).toHaveLength(4);
-    expect(keys()).toEqual(["Close"]);
+    expect(keys()).toEqual(["Full notes on GitHub", "Close"]);
   });
 });
 
@@ -128,6 +128,7 @@ describe("every page fits the panel", () => {
     ["downloading", HALF],
     ["installing", INSTALLING],
     ["news", NEWS_PAGE],
+    ["news, notes not opened", pageFor("news", at({}), true)],
     ["up to date", pageFor("updates", at({ phase: "upToDate", offered: null }))],
     ["looking", pageFor("updates", at({ phase: "looking", offered: null }))],
     ["look failed", pageFor("updates", at({ phase: "idle", offered: null, problem: "unreachable" }))],

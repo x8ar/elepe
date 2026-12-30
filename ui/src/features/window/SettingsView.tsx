@@ -12,7 +12,11 @@ import "./settings.css";
 /** What the account line says when Spotify gave no name. */
 export const ACCOUNT_FALLBACK = "Spotify account";
 
-/** What the line under the log key says when the folder did not open. */
+/** The names of the two groups under the display's own; the account names the first while a session is connected. */
+const SPOTIFY_GROUP = "Spotify";
+const APP_GROUP = "Elepé";
+
+/** What the line says when the folder did not open. */
 const LOG_FOLDER_FAILED = "Log folder did not open";
 
 /** The id of the panel, so the settings button can name what it controls. */
@@ -40,7 +44,7 @@ export interface SettingsViewProps {
   onLogOut: () => void;
   /** A press on the "Spotify Client ID" row (the container decides what it does). */
   onClientId: () => void;
-  /** Why the Client ID cannot be changed now, or `null`; its place is kept while there is nothing to say. */
+  /** Why the Client ID cannot be changed now, or `null`. */
   clientIdLine: string | null;
   /** The version of this copy and the one on offer, if any; `null` until they are known. */
   updates: { installed: string; offered: string | null } | null;
@@ -97,14 +101,14 @@ function WindowSizeKey({
 
 /**
  * The settings panel, over the display and the platter (the `settings` rect):
- * the two display toggles, the window size key, while a session is connected
- * the account name and "Log out" (the one place the session block lives), then
- * the "Spotify Client ID" row, which never shows the ID, with the line that says
- * why it cannot be changed now (kept while empty), the "Updates" row, light and
- * with the new version while one is on offer, and at
- * the bottom, right above "Close" and away from "Log out", "Open log folder" with
- * the line that says it failed, which is kept while empty so that nothing moves
- * when it shows. Presentational; rows are counted by `settingsRows`, so nothing
+ * three groups with one same space between them, each under its name. The display:
+ * two toggles and the window size key. Spotify, under the account name while a
+ * session is connected: "Log out" (the one place the session block lives) and the
+ * "Spotify Client ID" row, which never shows the ID. Elepé: the "Updates" row,
+ * light and with the new version while one is on offer, and "Open log folder".
+ * Under the groups one line says why the Client ID cannot be changed now or that
+ * the log folder did not open; it is in the spare room above "Close", so nothing
+ * moves when it shows. Presentational; rows are counted by `settingsRows`, so nothing
  * scrolls. Focus lands on the heading when the panel opens, and the last row is
  * a visible "Close" key at the bottom of the rect, so a pointer-only user can
  * close it. Its accessible name is "Close settings" (it contains the label)
@@ -169,18 +173,12 @@ export function SettingsView({
       <p role="status" className="sr-only">
         {announcement}
       </p>
-      {session && (
-        <>
-          <p className="settings__account">
-            <FitLine mode="always" text={session.account ?? ACCOUNT_FALLBACK} />
-          </p>
-          <PixelButton onClick={onLogOut}>Log out</PixelButton>
-        </>
-      )}
-      <PixelButton onClick={onClientId}>{SETTINGS_ROW}</PixelButton>
-      <p role="status" className="settings__line">
-        {clientIdLine}
+      <p className="settings__group">
+        {session ? <FitLine mode="always" text={session.account ?? ACCOUNT_FALLBACK} /> : SPOTIFY_GROUP}
       </p>
+      {session && <PixelButton onClick={onLogOut}>Log out</PixelButton>}
+      <PixelButton onClick={onClientId}>{SETTINGS_ROW}</PixelButton>
+      <p className="settings__group">{APP_GROUP}</p>
       <PixelButton
         ref={updatesRowRef}
         className={updates?.offered ? "settings__toggle settings__toggle--new" : "settings__toggle"}
@@ -189,11 +187,9 @@ export function SettingsView({
         {UPDATES_ROW}{" "}
         <span>{updates?.offered ? newVersion(updates.offered) : updates?.installed}</span>
       </PixelButton>
-      <PixelButton className="settings__log-key" onClick={onOpenLogFolder}>
-        Open log folder
-      </PixelButton>
-      <p role="status" className="settings__failure">
-        {logFolderFailed ? LOG_FOLDER_FAILED : null}
+      <PixelButton onClick={onOpenLogFolder}>Open log folder</PixelButton>
+      <p role="status" className="settings__line">
+        {logFolderFailed ? LOG_FOLDER_FAILED : clientIdLine}
       </p>
       <CloseKey name="Close settings" onClick={onClose} />
     </Panel>

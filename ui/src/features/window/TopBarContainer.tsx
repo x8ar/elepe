@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { logApi as defaultLogApi, windowApi as defaultWindowApi } from "../../ipc/client";
+import { logApi as defaultLogApi, releaseApi, windowApi as defaultWindowApi } from "../../ipc/client";
 import type { WindowSizes } from "../../ipc/bindings/WindowSizes";
 import type { AuthStore } from "../auth/authStore";
 import { clientIdRow, type ClientIdRow, type SetupStore } from "../auth/setupStore";
@@ -89,7 +89,12 @@ export interface TopBarContainerProps {
  * gone. While the update installs nothing closes it.
  *
  * "Open log folder" says nothing when it works. A failure shows a line until
- * the next press or until the panel closes.
+ * the next press or until the panel closes. The Client ID row uses the same
+ * line, so each of the two takes what the other said.
+ *
+ * "Full notes on GitHub" shows the page of this version in the browser. It says
+ * something only when the browser did not open, until the next press or until
+ * the page closes.
  */
 export function TopBarContainer({
   preferences,
@@ -123,7 +128,10 @@ export function TopBarContainer({
 
   const update = useSyncExternalStore(updates.subscribe, updates.getState);
   const pageName = update && updatePages.at(-1);
-  const page = update && pageName ? pageFor(pageName, update) : null;
+  const [notesFailed, setNotesFailed] = useState(false);
+  /** Counts the presses of the notes key and the pages opened, so only the latest press can report. */
+  const notesAttempt = useRef(0);
+  const page = update && pageName ? pageFor(pageName, update, notesFailed) : null;
   const keyKind = keyFor(update);
   const word = useKeyWord(keyKind, page !== null);
   const updateButton = useRef<HTMLButtonElement>(null);
@@ -131,6 +139,8 @@ export function TopBarContainer({
   /** Where focus goes once the last page has closed. */
   const focusAfter = useRef<"opener" | "gear" | null>(null);
   const openPage = (name: UpdatePageName) => {
+    notesAttempt.current += 1;
+    setNotesFailed(false);
     onUpdatePagesChange([...updatePages, name]);
     if (name === "news") void updates.newsSeen();
   };
@@ -157,6 +167,13 @@ export function TopBarContainer({
     },
     look: () => void updates.look(),
     news: () => openPage("news"),
+    notes: () => {
+      const attempt = ++notesAttempt.current;
+      setNotesFailed(false);
+      void releaseApi.openNotes().catch(() => {
+        if (attempt === notesAttempt.current) setNotesFailed(true);
+      });
+    },
   };
   const canClosePage = page?.close ?? true;
 
@@ -270,7 +287,11 @@ export function TopBarContainer({
             void auth.logout();
           }}
           onClientId={() => {
-            if (row === "connected" || row === "record") return setRefused(row);
+            if (row === "connected" || row === "record") {
+              logAttempt.current += 1;
+              setLogFolderFailed(false);
+              return setRefused(row);
+            }
             onSettingsOpenChange(false);
             if (row === "change") setup.openChange();
             onShowSession();
@@ -283,6 +304,7 @@ export function TopBarContainer({
           onOpenLogFolder={() => {
             const attempt = ++logAttempt.current;
             setLogFolderFailed(false);
+            setRefused(null);
             void logApi.openFolder().catch(() => {
               if (attempt === logAttempt.current) setLogFolderFailed(true);
             });

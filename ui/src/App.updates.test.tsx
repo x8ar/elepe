@@ -32,7 +32,7 @@ const turntable = {
 };
 
 /** A connected backend whose updates stand at `start`; every change is also sent as an event, as the real one does. */
-async function open(start: UpdateSnapshot) {
+async function open(start: UpdateSnapshot, browserFails = false) {
   const calls: [string, unknown][] = [];
   let updates = start;
   const change = (next: UpdateSnapshot) => {
@@ -42,6 +42,11 @@ async function open(start: UpdateSnapshot) {
   };
   mockIPC(
     (command, args) => {
+      if (command === "release_notes_open") {
+        calls.push([command, args]);
+        if (browserFails) throw { code: "BROWSER_UNAVAILABLE", message: "x", retryable: true };
+        return null;
+      }
       if (command.startsWith("plugin:event|")) return undefined;
       if (command.startsWith("update_") && command !== "update_state") calls.push([command, args]);
       switch (command) {
@@ -244,6 +249,31 @@ describe("the news", () => {
     await user.click(screen.getByRole("button", { name: "Close news" }));
     noPage();
     expect(gear()).toHaveFocus();
+  });
+
+  it("open the full notes in the browser, and the page stays", async () => {
+    const { user, calls } = await open({ ...IDLE, news: true });
+    await user.click(await key("What's new"));
+
+    await user.click(screen.getByRole("button", { name: "Full notes on GitHub" }));
+
+    expect(calls.at(-1)).toEqual(["release_notes_open", {}]);
+    expect(page("What's new")).toBeVisible();
+    expect(screen.queryByText("Your browser did not open. Try again.")).toBeNull();
+  });
+
+  it("say when the browser did not open, until the page closes", async () => {
+    const { user } = await open(IDLE, true);
+    await user.click(gear());
+    await user.click(screen.getByRole("button", { name: /^Updates/ }));
+    await user.click(screen.getByRole("button", { name: "What's new" }));
+
+    await user.click(screen.getByRole("button", { name: "Full notes on GitHub" }));
+    expect(await screen.findByText("Your browser did not open. Try again.")).toHaveClass("update__alert");
+
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "What's new" }));
+    expect(screen.queryByText("Your browser did not open. Try again.")).toBeNull();
   });
 });
 

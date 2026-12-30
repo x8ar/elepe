@@ -51,11 +51,6 @@ export function UpdateView({ page, onKey, onClose }: UpdateViewProps) {
         </h2>
         <span>{version}</span>
       </div>
-      {!items && (
-        <p role="status" className={alert ? "update__alert" : undefined} hidden={!body}>
-          {body}
-        </p>
-      )}
       {items && (
         <ul className="update__items">
           {items.map((item) => (
@@ -63,6 +58,10 @@ export function UpdateView({ page, onKey, onClose }: UpdateViewProps) {
           ))}
         </ul>
       )}
+      {/* It is there, empty, before it says anything, so that a screen reader hears it. */}
+      <p role="status" className={body ? (alert ? "update__alert" : undefined) : "sr-only"}>
+        {body}
+      </p>
       {progress !== undefined && (
         <div
           className="update__bar"

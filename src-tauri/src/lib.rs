@@ -10,7 +10,8 @@
 //! `preferences_set`, `window_sizes`), the
 //! listening history (`history_recent`, `history_albums`), the log folder
 //! (`log_folder_open`), Spotify's page for developers
-//! (`spotify_dashboard_open`), what the screen says about itself
+//! (`spotify_dashboard_open`), the notes of this version on GitHub
+//! (`release_notes_open`), what the screen says about itself
 //! (`screen_ready`, `screen_failed`) and updates (`update_state`,
 //! `update_check`, `update_start`, `update_not_now`, `update_skip`,
 //! `update_news_seen`). Tokens never leave `elepe-spotify`. The turntable driver starts with the app but
@@ -41,6 +42,7 @@ use commands::auth::{self, AuthService};
 use commands::history::{self, HistoryService};
 use commands::log::{FileManager, LogFolderService};
 use commands::preferences::PreferencesService;
+use commands::release_page::ReleasePage;
 use commands::shelf::{self, ShelfService};
 use commands::spotify_pages::SpotifyPages;
 use commands::turntable::{self, EXIT_GRACE, TurntableService};
@@ -162,6 +164,15 @@ pub fn manage_listening<R: Runtime>(
     app.manage(recorder);
 }
 
+/// Registers the web pages the screen can ask for: the one that the guide's
+/// "Open the page" shows and the one of "Full notes on GitHub".
+fn manage_pages(app: &AppHandle) {
+    let browser = Arc::new(SystemBrowser::new(app.clone()));
+    app.manage(SpotifyPages::new(browser.clone()));
+    let version = app.package_info().version.clone();
+    app.manage(ReleasePage::new(version, browser));
+}
+
 /// Registers the updates and their commands, over the turntable that
 /// [`manage_listening`] wired. Only a release copy has a source of updates
 /// ([`update::source_for`]): any other looks for nothing and answers every
@@ -266,10 +277,7 @@ pub fn run() {
             };
             // The folder that Settings shows: the one of this copy's log.
             app.manage(LogFolderService::new(&data_dir, Arc::new(FileManager)));
-            // The page that the guide's "Open the page" shows.
-            app.manage(SpotifyPages::new(Arc::new(SystemBrowser::new(
-                app.handle().clone(),
-            ))));
+            manage_pages(app.handle());
             // Before the window, so that what the screen says has somewhere
             // to go from its first word.
             let handle = app.handle().clone();
@@ -337,6 +345,7 @@ pub fn run() {
             auth::auth_login_cancel,
             auth::auth_logout,
             commands::spotify_pages::spotify_dashboard_open,
+            commands::release_page::release_notes_open,
             shelf::shelf_list,
             shelf::shelf_sync,
             shelf::album_sides,

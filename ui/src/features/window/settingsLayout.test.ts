@@ -15,27 +15,27 @@ describe("settingsInner", () => {
 });
 
 describe("settingsRows", () => {
-  it("is the heading, three keys, the account line, Log out, the Client ID row and its kept line, the Updates row, the log key, its kept line and Close, with a gap between each", () => {
+  it("is three groups, each its name and its keys, the two lines the line can take and Close", () => {
     const m = textMetrics(2, "pixel");
 
-    expect(settingsRows(m)).toBe(14 + 18 + 18 + 18 + 14 + 18 + 18 + 14 + 18 + 18 + 14 + 18 + 11 * 2);
+    expect(settingsRows(m)).toBe(14 + 3 * 18 + 14 + 2 * 18 + 14 + 2 * 18 + 2 * 14 + 18 + 11 * 2 + 2 * 4);
   });
 
   it.each([
-    [2, "pixel", 222],
-    [2, "accessible", 234],
-    [3, "pixel", 162],
-    [3, "accessible", 174],
-    [4, "pixel", 222],
-    [4, "accessible", 234],
+    [2, "pixel", 244],
+    [2, "accessible", 257],
+    [3, "pixel", 179],
+    [3, "accessible", 192],
+    [4, "pixel", 244],
+    [4, "accessible", 257],
   ] as const)("takes the height of the design at %ix in the %s face: %i", (scale, face, height) => {
     expect(settingsRows(textMetrics(scale, face))).toBe(height);
   });
 
-  it("without a session it is the heading, three keys, the Client ID row and its line, the Updates row, the log key, its kept line and Close", () => {
+  it("without a session it has no Log out", () => {
     const m = textMetrics(2, "pixel");
 
-    expect(settingsRows(m, false)).toBe(14 + 3 * 18 + 18 + 14 + 18 + 18 + 14 + 18 + 9 * 2);
+    expect(settingsRows(m, false)).toBe(14 + 3 * 18 + 14 + 18 + 14 + 2 * 18 + 2 * 14 + 18 + 10 * 2 + 2 * 4);
   });
 
   it("fits the panel's inner height, Close included, at every scale and face, with room to add settings", () => {
