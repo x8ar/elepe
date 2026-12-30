@@ -375,7 +375,7 @@ describe("TripOverlay (R2-D2, 5.69j)", () => {
     expect(container.querySelector("img")).toHaveAttribute("src", "https://i.scdn.co/image/a1");
   });
 
-  it("a disc change draws the cover on bayCover from the overlay on all 48 ticks, and none on the resting frame", () => {
+  it("a disc change draws the cover on bayCover from the overlay on all 60 ticks, and none on the resting frame", () => {
     const fake = fakeMotion();
     const { container } = render(<TripOverlay motion={fake.motion} state={withCover("x")} />);
     const ticks = changeDiscTrip();
@@ -388,7 +388,7 @@ describe("TripOverlay (R2-D2, 5.69j)", () => {
         [bayCover.x, bayCover.y, bayCover.w, bayCover.h].map(String),
       );
     }
-    expect(ticks).toHaveLength(48);
+    expect(ticks).toHaveLength(60);
     fake.frame.trip = null;
     fake.emit();
     expect(overlay(container)).not.toHaveAttribute("data-cover");
@@ -487,8 +487,8 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
       }
     }
     // 8 out and 12 grow ticks of a load, as many of an eject and twice that of a disc change, are discs of the sheet; the last two grow ticks and the landing are the record.
-    // The six dim-out ticks of a load, and the first six of an eject, draw the seated record too (R3-3).
-    expect([sized, seated]).toEqual([20 + 20 + 40, 10 + 10 + 8]);
+    // The six dim-out ticks of a load, and the first six of an eject, draw the seated record too (R3-3), and a disc change has both.
+    expect([sized, seated]).toEqual([20 + 20 + 40, 10 + 10 + 20]);
   });
 
   it("(R3-4) puts the 125 disc, its shadow, its label and its ring by the disc's box: on grow tick 13 they are one pixel up and left of the seat, on tick 14 and the landing on it", () => {
@@ -668,7 +668,7 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
         expect(prop(layer(container, "disc-label"), "--angle"), at).toBe("33.5deg");
       }
     }
-    expect(seated).toBe(10 + 10 + 8);
+    expect(seated).toBe(10 + 10 + 20);
 
     fake.frame.sheen = 3;
     show(TRIPS.load[40]!);
@@ -691,8 +691,8 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
         if (onSeat) counts[name] = (counts[name] ?? 0) + 1;
       }
     }
-    // Grow tick 14, the two landing ticks and the six dim ticks of a load; the same of an eject; and the two landings and growth tick of each half of a disc change.
-    expect(counts).toEqual({ load: 9, eject: 9, "disc change": 6 });
+    // Grow tick 14, the two landing ticks and the six dim ticks of a load; the same of an eject; and both in a disc change.
+    expect(counts).toEqual({ load: 9, eject: 9, "disc change": 18 });
 
     show(TRIPS.load[40]!);
     expect(shown(spindle)).toBe(true);
@@ -776,7 +776,7 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
       expect(label.querySelector("svg.center-label")).not.toBeNull();
     }
     expect([...sizes].sort((a, b) => a - b)).toEqual([82, 84, 87, 91, 95, 99, 104, 108, 112, 116, 120, 123, 125]);
-    expect(ticks).toBe(30 + 30 + 48);
+    expect(ticks).toBe(30 + 30 + 60);
   });
 
   it("the label layer is labelSize(size) square on the disc's centre, and its clip and the ring's frame agree at every size", () => {
@@ -951,8 +951,7 @@ describe("TripOverlay draws the disc and its label (R2-D2, R2-D3, 5.69m, 5.69n)"
     const cases: [string, TurntableViewState, TurntableViewState, TurntableViewState, string[]][] = [
       ["a load replaced by a drop", idle, cuedOn(0), playingOn(0), ["data-dim", "data-cover", "data-disc"]],
       ["a load, still out of the sleeve, replaced by an eject", idle, cuedOn(0), idle, ["data-dim", "data-cover", "data-disc"]],
-      // A disc change has no dither: its cover stays on the bay and its disc is in flight.
-      ["a disc change replaced by a flip", cuedOn(0), cuedOn(2), cuedOn(3), ["data-cover", "data-disc"]],
+      ["a disc change replaced by a flip", cuedOn(0), cuedOn(2), cuedOn(3), ["data-dim", "data-cover", "data-disc"]],
     ];
     for (const [name, first, running, replacing, drawing] of cases) {
       const world = engine(first);
@@ -1016,7 +1015,7 @@ describe("TripOverlay carries the label of the record with the disc (R4-7)", () 
       expect(container.querySelector('[data-layer="disc-label"] svg.center-label')).not.toHaveAttribute("data-archetype", "plain"),
     );
 
-  it("a disc change draws the old record's label through the hold and up to trip tick 24 and the new record's from tick 25, on every tick of the disc in flight", async () => {
+  it("a disc change draws the old record's label through the hold and up to trip tick 30 and the new record's from tick 31, on every tick of the disc in flight", async () => {
     expect(wanted(2)).not.toEqual(wanted(1));
     const fake = fakeMotion();
     const view = render(<TripOverlay motion={fake.motion} state={on(0)} source={source} />);
@@ -1026,15 +1025,15 @@ describe("TripOverlay carries the label of the record with the disc (R4-7)", () 
     view.rerender(<TripOverlay motion={fake.motion} state={on(2)} source={source} />);
     expect(view.container.querySelectorAll('[data-layer="disc-label"] svg.center-label')).toHaveLength(2);
 
-    // `frame.outgoing` is the engine's own: true up to trip tick 24, the tick the rings change on (`incomingAt`).
+    // `frame.outgoing` is the engine's own: true up to trip tick 30, the tick the rings change on (`incomingAt`).
     let flying = 0;
     for (const [index, tick] of changeDiscTrip().entries()) {
       fake.frame.trip = tick;
-      fake.frame.outgoing = index < 24;
+      fake.frame.outgoing = index < 30;
       fake.emit();
       if (tick.disc === null) continue;
       flying += 1;
-      expect(visible(view.container).map(fills), `tick ${index + 1}`).toEqual([wanted(index < 24 ? 1 : 2)]);
+      expect(visible(view.container).map(fills), `tick ${index + 1}`).toEqual([wanted(index < 30 ? 1 : 2)]);
     }
     expect(flying).toBeGreaterThan(40);
 
@@ -1203,7 +1202,7 @@ describe("TripOverlay carries the rings with the disc (R3-1, 5.72c)", () => {
     }
   });
 
-  it("(R3-1) the leaving side's rings stay up to change tick 24 and the arriving side's start at tick 25, and the leaving disc keeps its own side's rings after the state has already changed", () => {
+  it("(R3-1) the leaving side's rings stay up to change tick 30 and the arriving side's start at tick 31, and the leaving disc keeps its own side's rings after the state has already changed", () => {
     const [stateA, stateC] = [withTracks(2, 0), withTracks(4, 2)];
     const [radiiA, radiiC] = [radiiOf(stateA), radiiOf(stateC)];
     expect([radiiA.length, radiiC.length]).toEqual([1, 3]);
@@ -1215,7 +1214,7 @@ describe("TripOverlay carries the rings with the disc (R3-1, 5.72c)", () => {
     const steps = sequenceFor("changeDisc", armTuple("playing", 0.5), armTuple("playing", 0));
     const lift = steps.findIndex((step) => step.trip !== null);
     const incoming = incomingAt("changeDisc", steps);
-    expect(incoming - lift).toBe(24);
+    expect(incoming - lift).toBe(30);
     const seen: { tick: number; leaving: number[]; arriving: number[] }[] = [];
     steps.forEach((step, index) => {
       if (step.trip === null || step.trip.disc === null) return;
@@ -1229,10 +1228,10 @@ describe("TripOverlay carries the rings with the disc (R3-1, 5.72c)", () => {
       });
     });
 
-    expect(seen).toHaveLength(48);
+    expect(seen).toHaveLength(60);
     for (const { tick, leaving, arriving } of seen) {
       const size = steps[lift + tick - 1]!.trip!.disc!.size;
-      if (tick <= 24) {
+      if (tick <= 30) {
         expect(leaving, `change tick ${tick}`).toEqual(wanted(radiiA, size));
         expect(arriving, `change tick ${tick}`).toEqual([]);
       } else {
@@ -1243,7 +1242,7 @@ describe("TripOverlay carries the rings with the disc (R3-1, 5.72c)", () => {
     // The two sides differ, so a shortcut that drew the new side's rings on the leaving disc would show.
     expect(wanted(radiiA, 125)).not.toEqual(wanted(radiiC, 125));
     expect(seen[0]!.leaving).toHaveLength(1);
-    expect(seen[24]!.arriving).toHaveLength(3);
+    expect(seen[30]!.arriving).toHaveLength(3);
   });
 
   it("an eject carries the rings of the record that leaves, though the state is empty from its first frame", () => {

@@ -22,6 +22,8 @@ export interface SleeveLinesInput {
   onPlatter: boolean;
   /** The deck is still drawn for a record (`useShownRecord`). */
   shown: boolean;
+  /** A trip runs, or a disc change waits for the sleeve (`Motion.tripping`). */
+  tripping: boolean;
   /** Puts the record back. A promise it returns is its answer. */
   onEject: () => unknown;
 }
@@ -49,7 +51,7 @@ interface Kept {
  * own is following the sleeve (`nextHold`). Then they stay whole, and once the sleeve is in the bay `held`, until
  * `SleeveLines` hands over to the trip's.
  */
-export function useSleeveLines({ step, sleeveOut, wanted, onPlatter, shown, onEject }: SleeveLinesInput): SleeveLines {
+export function useSleeveLines({ step, sleeveOut, wanted, onPlatter, shown, tripping, onEject }: SleeveLinesInput): SleeveLines {
   const [kept, setKept] = useState<Kept>({ hold: "none", out: false, send: 0, expired: 0 });
   // Worked out in the render, so the sleeve and its lines change in one frame.
   const hold = nextHold(kept.hold, {
@@ -58,6 +60,7 @@ export function useSleeveLines({ step, sleeveOut, wanted, onPlatter, shown, onEj
     sleeveOut,
     wasOut: kept.out,
     shown,
+    changingDisc: tripping,
     timedOut: kept.expired === kept.send,
   });
   if (hold !== kept.hold || sleeveOut !== kept.out) {
@@ -96,6 +99,6 @@ export function useSleeveLines({ step, sleeveOut, wanted, onPlatter, shown, onEj
     else void onEject();
   };
 
-  if (hold === "waiting") return { level: "whole", putBack };
+  if (hold === "waiting" || (hold === "changing" && sleeveOut)) return { level: "whole", putBack };
   return { level: hold === "none" ? step : "held", putBack };
 }

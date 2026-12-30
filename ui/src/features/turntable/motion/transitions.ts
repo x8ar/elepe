@@ -51,7 +51,7 @@ export interface MotionStep {
   arm: ArmTuple;
   /**
    * The record is off the platter: true exactly while the trip's disc is away (a load before its landing, an
-   * eject after its lift, a disc change throughout), while an arm goes back to rest with the platter empty
+   * eject after its lift, a disc change from its lift to its landing), while an arm goes back to rest with the platter empty
    * before another record's load and, for an eject, on the resting frame. The scene hides the seated record then.
    */
   away: boolean;
@@ -190,14 +190,14 @@ export function armPath(from: ArmTuple, to: ArmTuple): ArmTuple[] {
  * The index of the first step that shows the side now on the platter. Until then the side
  * that is leaving stays drawn: for a flip until the edge has passed (the first step of half
  * `after`), for a disc change until the leaving disc is in the sleeve, so the arriving disc
- * carries the new side's own rings from its first tick (R3-1: trip tick 25 of 48, the first of
+ * carries the new side's own rings from its first tick (R3-1: trip tick 31 of 60, the first of
  * the arriving disc's way out). Zero for every other transition.
  */
 export function incomingAt(kind: Transition, steps: readonly MotionStep[]): number {
   if (kind === "flip") return Math.max(0, steps.findIndex((step) => step.squash?.half === "after"));
   if (kind === "changeDisc") {
     const first = steps.findIndex((step) => step.trip !== null);
-    return first < 0 ? 0 : first + LAND_TICKS + GROW_TICKS + OUT_TICKS;
+    return first < 0 ? 0 : first + DIM_TICKS + LAND_TICKS + GROW_TICKS + OUT_TICKS;
   }
   return 0;
 }

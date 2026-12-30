@@ -582,9 +582,95 @@ describe("the lines stay until the trip's are whole", () => {
   });
 
   it.each([
-    ["a flip", twoSides, "Side B"],
-    ["a disc change", fourSides, "Side C"],
-  ])("follow the step rule before and during %s", async (_, album, key) => {
+    ["cued", cued],
+    ["with the needle up, the arm going back first", needleUp],
+  ])("stay whole from the choice of a side of another disc until its trip has them, %s", async (_, record) => {
+    const d = await deck({ album: fourSides, record });
+    d.open();
+    d.run();
+    fireEvent.click(screen.getByRole("button", { name: /Side C/ }));
+    if (record === needleUp) fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await flush();
+
+    const seen: (string | null)[] = [d.level()];
+    while (!d.inBay()) {
+      d.clock.step();
+      seen.push(d.level());
+    }
+    // No interlaced step and no bare one: whole to the last step of the sleeve, then with the bay clear.
+    expect(seen).toEqual([...Array(8).fill("whole"), "held"]);
+    const change = d.watch();
+    expectHandOver(change);
+    // On every frame until the new record is on its seat the background is lined, by one or the other.
+    const landed = change.map((frame) => frame.dim).lastIndexOf(8);
+    for (const [index, frame] of change.slice(0, landed + 1).entries()) {
+      expect(frame.level === "held" || frame.dim >= 3, `frame ${index}`).toBe(true);
+    }
+    expect(change.at(-1)).toEqual({ dim: 0, level: null });
+    await d.wait(5_000);
+    expect(d.level()).toBeNull();
+
+    // And the next time the sleeve comes out its lines are there again.
+    d.open();
+    d.run();
+    expect(d.level()).toBe("whole");
+  });
+
+  it("go with the sleeve when the choice of another disc is refused", async () => {
+    const d = await deck({ album: fourSides });
+    d.api.chooseSide = () => Promise.reject({ code: "NOT_ALLOWED", message: "No." });
+    d.open();
+    d.run();
+    fireEvent.click(screen.getByRole("button", { name: /Side C/ }));
+    await flush();
+    d.run();
+    expect(d.inBay()).toBe(true);
+
+    expect(d.level()).toBeNull();
+    expect(d.dim()).toBe(0);
+  });
+
+  it("do not wait for a disc change that has no trip, under reduced motion", async () => {
+    const d = await deck({ album: fourSides, reduced: true });
+    d.open();
+    expect(d.level()).toBe("whole");
+
+    fireEvent.click(screen.getByRole("button", { name: /Side C/ }));
+    await flush();
+
+    expect(d.level()).toBeNull();
+    expect(d.dim()).toBe(0);
+  });
+
+  it("go when another change takes the place of the disc change", async () => {
+    const d = await deck({ album: fourSides });
+    d.open();
+    d.run();
+    fireEvent.click(screen.getByRole("button", { name: /Side C/ }));
+    await flush();
+    while (!d.inBay()) d.clock.step();
+    expect(d.level()).toBe("held");
+
+    d.receive({ ...cued, side: 3 });
+    d.run();
+
+    expect(d.level()).toBeNull();
+    expect(d.dim()).toBe(0);
+  });
+
+  it("come with the trip alone when the disc is changed with no sleeve out", async () => {
+    const d = await deck({ album: fourSides });
+
+    d.receive({ ...cued, side: 2 });
+    const seen = d.watch();
+
+    expect(seen.map((frame) => frame.level)).toEqual(Array(seen.length).fill(null));
+    expect(seen.filter((frame) => frame.dim === 8)).toHaveLength(48);
+    expect(seen.at(-1)!.dim).toBe(0);
+  });
+
+  it("follow the step rule before and during a flip", async () => {
+    const [album, key] = [twoSides, "Side B"];
     const d = await deck({ album });
     d.open();
     d.run();

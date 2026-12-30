@@ -802,7 +802,7 @@ describe("useMotion carries the trip of a load, an eject and a disc change (R2-D
     load.rerender({ state: cued, ready: true, reducedMotion: false });
     const loaded = ticks(trace(load.scheduler, load.result, 5000));
     expect(loaded).toEqual(loadTrip(ORIGIN));
-    // R3-4: one smooth line of 14 grow ticks makes a load 47 ticks (with the six dim levels of R3-3) and a disc change 48.
+    // R3-4: one smooth line of 14 grow ticks makes a load 47 ticks (with the six dim levels of R3-3) and a disc change 60.
     expect(loaded).toHaveLength(47);
     expect(load.result.current.frame.trip).toBeNull();
 
@@ -817,7 +817,7 @@ describe("useMotion carries the trip of a load, an eject and a disc change (R2-D
     change.rerender({ state: onSide(2), ready: true, reducedMotion: false });
     const changed = ticks(trace(change.scheduler, change.result, 6000));
     expect(changed).toEqual(changeDiscTrip());
-    expect(changed).toHaveLength(48);
+    expect(changed).toHaveLength(60);
     expect(change.result.current.frame).toMatchObject({ trip: null, away: false, outgoing: false });
   });
 
@@ -860,14 +860,14 @@ describe("useMotion carries the trip of a load, an eject and a disc change (R2-D
     });
     expect([leftover, squashed > 0]).toEqual([0, true]);
 
-    // A disc change: nothing of the load's dither or cover is left, only the disc change's own ticks (no dim).
+    // A disc change: nothing of the load's cover trip is left, only the disc change's own ticks, from its first.
     const change = mountTrip(idle);
     change.rerender({ state: onSide(0), ready: true, reducedMotion: false });
     trace(change.scheduler, change.result, 1500);
     change.rerender({ state: onSide(2), ready: true, reducedMotion: false });
     const changed = trace(change.scheduler, change.result, 6000);
     expect(changed.some(({ trip }) => trip !== null)).toBe(true);
-    for (const { trip } of changed) if (trip !== null) expect([trip.dim, trip.cover]).toMatchObject([0, bayCover]);
+    expect(ticks(changed)).toEqual(changeDiscTrip());
   });
 
   it("(R3-3) the wait holds trip tick 17 and a long wait leaves everything still with the cover on the bay and the shelf gone", () => {

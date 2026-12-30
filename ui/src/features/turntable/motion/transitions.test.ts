@@ -454,19 +454,19 @@ describe("the load, eject and disc-change trips (R2-D2, R2-D3, 5.69h)", () => {
     }
   });
 
-  it("a disc change runs the arm back, 48 trip ticks and the arm onward, with no dim and the cover on bayCover throughout", () => {
+  it("a disc change runs the arm back, 60 trip ticks and the arm onward, lined for as long as the disc is away and the cover on bayCover throughout", () => {
     const [from, to] = [armTuple("playing", 0.5), armTuple("playing", 0)];
     const steps = sequenceFor("changeDisc", from, to);
     const first = steps.findIndex((step) => step.trip !== null);
     const last = steps.length - 1 - [...steps].reverse().findIndex((step) => step.trip !== null);
     const run = steps.slice(first, last + 1);
 
-    expect(CHANGE_DISC_TICKS).toBe(48);
+    expect(CHANGE_DISC_TICKS).toBe(60);
     expect(steps.slice(0, first).map((step) => step.arm)).toEqual(armPath(from, rest));
     expect(first).toBeGreaterThan(0);
     expect(run).toHaveLength(CHANGE_DISC_TICKS);
     expect(trips(run)).toEqual(changeDiscTrip());
-    expect(run.every((step) => step.trip !== null && step.trip.dim === 0 && same(step.trip.cover, bayCover))).toBe(true);
+    expect(run.every((step) => step.trip !== null && (!step.trip.away || step.trip.dim === 8) && same(step.trip.cover, bayCover))).toBe(true);
     expect(steps.slice(last + 1).map((step) => step.arm)).toEqual(armPath(rest, to));
     expect(steps.slice(last + 1).length).toBeGreaterThan(1);
     expect(steps.slice(0, first).concat(steps.slice(last + 1)).every((step) => step.trip === null && !step.away)).toBe(true);
@@ -480,21 +480,21 @@ describe("the load, eject and disc-change trips (R2-D2, R2-D3, 5.69h)", () => {
     expect(steps.at(-1)).toEqual({ arm: rest, away: false, shelf: 0, squash: null, trip: null });
   });
 
-  it("(R3-1) a disc change keeps the side that leaves drawn until the leaving disc is in the sleeve and shows the new side's from the arriving disc's first tick: incoming index 24 of 48", () => {
+  it("(R3-1) a disc change keeps the side that leaves drawn until the leaving disc is in the sleeve and shows the new side's from the arriving disc's first tick: incoming index 30 of 60", () => {
     const steps = sequenceFor("changeDisc", armTuple("playing", 0.5), armTuple("playing", 0));
     const at = incomingAt("changeDisc", steps);
     const lift = steps.findIndex((step) => step.trip !== null);
 
-    // The side that leaves is drawn on the arm-back steps and on the 24 ticks of the lift, shrink and way into the
-    // sleeve; the new side takes over on the first tick of the arriving disc's way out (trip tick 25 of 48).
-    expect(CHANGE_DISC_TICKS).toBe(48);
+    // The side that leaves is drawn on the arm-back steps and on the 30 ticks of the dim in, the lift, shrink and way into
+    // the sleeve; the new side takes over on the first tick of the arriving disc's way out (trip tick 31 of 60).
+    expect(CHANGE_DISC_TICKS).toBe(60);
     expect(at).toBe(lift + CHANGE_DISC_TICKS / 2);
-    expect(at - lift).toBe(24);
+    expect(at - lift).toBe(30);
     expect(steps[at - 1]!.trip!.disc).toMatchObject({ size: 82, above: false });
     expect(steps[at]!.trip!.disc).toMatchObject({ size: 82, above: false });
     // The leaving disc's last tick is the same box as the arriving disc's first: the turn at the sleeve.
     expect(steps[at - 1]!.trip!.disc!.box).toEqual(steps[at]!.trip!.disc!.box);
-    expect(steps.slice(lift, at + LAND_TICKS).every((step) => step.trip !== null && step.trip.away)).toBe(true);
+    expect(steps.slice(lift + DIM_TICKS, at + LAND_TICKS).every((step) => step.trip !== null && step.trip.away)).toBe(true);
     expect(incomingAt("load", sequenceFor("load", rest, rest, false, ORIGIN))).toBe(0);
   });
 
@@ -560,8 +560,8 @@ describe("the load, eject and disc-change trips (R2-D2, R2-D3, 5.69h)", () => {
           expect(step.away, `${kind}`).toBe(away);
         }
         expect(trips(steps).some((tick) => tick.away)).toBe(true);
-        // A load and an eject have the record seated for their dim ticks; a disc change has it away throughout.
-        expect(trips(steps).some((tick) => !tick.away)).toBe(kind !== "changeDisc");
+        // The record is seated for the dim ticks: once in a load and an eject, at both ends of a disc change.
+        expect(trips(steps).filter((tick) => !tick.away)).toHaveLength(kind === "changeDisc" ? 2 * DIM_TICKS : DIM_TICKS);
       }
     }
   });
