@@ -20,6 +20,13 @@ export const KEYS = {
   news: "What's new",
 } as const;
 
+/** The keys of the top bar: their names, and the words beside them. */
+export const BAR_WORDS = { update: "Update", news: "What's new" } as const;
+
+/** The row in Settings, with the version of this copy or the one on offer. */
+export const SETTINGS_ROW = "Updates";
+export const newVersion = (version: string) => `New: ${version}`;
+
 /** What a screen reader hears for the Close key: the window's own Close is on screen with it. */
 export const CLOSE_NAMES = { updates: "Close updates", news: "Close news" } as const;
 
