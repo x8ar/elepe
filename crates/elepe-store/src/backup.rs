@@ -2,8 +2,9 @@
 //!
 //! One connection holds the database from before the copy until the change
 //! ends, so the copy is of exactly what is changed. A file gets the name of a
-//! finished copy only after it was read back, checked and saved to disk. The
-//! only files removed here are our own unfinished copy and its journal.
+//! finished copy only after it was read back, checked and saved to disk. That
+//! removes only our own unfinished copy and its journal. The finished copies go
+//! when the listener deletes everything ([`remove_all`]), and never otherwise.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -214,6 +215,39 @@ fn is_finished_copy(name: &str, number: i64) -> bool {
         date.len() == 8 && clock.len() == 6 && digits(date) && digits(clock)
     });
     timed && (again.is_empty() || again.strip_prefix('-').is_some_and(digits))
+}
+
+/// Whether `name` is one that this module gives to a file: a finished copy of
+/// any schema, the unfinished one, or what SQLite keeps beside either.
+fn is_ours(name: &str) -> bool {
+    let name = ["-journal", "-wal", "-shm"]
+        .iter()
+        .find_map(|end| name.strip_suffix(end))
+        .unwrap_or(name);
+    let number = || {
+        let (number, _) = name.strip_prefix("elepe-schema-")?.split_once('-')?;
+        number.parse::<i64>().ok()
+    };
+    name == UNFINISHED || number().is_some_and(|number| is_finished_copy(name, number))
+}
+
+/// Removes every copy of the database at `path`. A file that is not ours stays,
+/// and then so does the folder.
+pub(crate) fn remove_all(path: &Path, patience: Patience) -> io::Result<()> {
+    let folder = path.with_file_name(FOLDER);
+    let entries = match fs::read_dir(&folder) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
+    for entry in entries {
+        let entry = entry?;
+        if entry.file_name().to_str().is_some_and(is_ours) && !entry.file_type()?.is_dir() {
+            remove(&entry.path(), patience)?;
+        }
+    }
+    // Refused while anything is left in it, which is then not ours.
+    let _ = fs::remove_dir(&folder);
+    Ok(())
 }
 
 /// Whether two files hold the same bytes, read one block at a time.

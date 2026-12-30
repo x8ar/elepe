@@ -11,12 +11,16 @@ Tests: `cargo test --workspace --all-features --locked`, `pnpm -C ui test`, and 
 - **S3. The link.** Pressing it opens that album on `open.spotify.com` in the browser. The screen sends the album and never an address; the backend builds it, and refuses what is not a Spotify ID.
 - **S4. A browser that does not open** is told in the line of the artists, "The browser did not open", which blinks as the other errors do. Another press clears it. On the back of the sleeve it moves where it does not fit (2x and 4x).
 - **S5. The question on the back of the sleeve** takes the whole key row, so the logo is not there while it is asked.
-- **S6. Logging out** opens a short page with "Keep my shelf" and "Delete everything". The second also deletes the history and the copies of the database, and asks first. A login that Spotify ends deletes nothing. Its screens need the maintainer's approval before any code.
+- **S6. Logging out** opens a short page with "Keep my shelf" and "Delete everything". The second also deletes the history and the copies of the database, and asks first. A login that Spotify ends deletes nothing. Its screens need the maintainer's approval before any code. In detail:
+  - The login goes last, so a failure or a close half way leaves the listener connected, to ask again. The page then says "Not everything was deleted. Try again."
+  - The record goes back first, also while a side plays. Nothing read from Spotify is stored after the deletion.
+  - No row can be read in the file afterwards, and the covers the web view kept go too.
+  - The Client ID, the display preferences, the update choices, the log and the quota pauses stay.
 - **S7. Privacy and terms of use.** A page on GitHub, to be read before installing, linked from the release and from the app: what is kept, that GitHub sees the IP address when Elepé looks for updates, and Spotify when it loads covers.
 
 Known and accepted by the maintainer or still open:
 - The logo is only on the sleeve, so covers are also seen without it (their choice, 2026-12-30).
-- Covers move in the flip, the load and the eject, which Spotify's design rules do not want. Proposed to stay as approved.
+- Covers move in the flip, the load and the eject, which Spotify's design rules do not want. They stay as approved, and the maintainer takes the risk (2026-12-30).
 - The history is kept with no time limit (section 1.7 of `openspec/changes/first-installer/exploration.md`).
 
 ## Tasks
@@ -24,8 +28,13 @@ Known and accepted by the maintainer or still open:
 - [x] **T1** (S1 to S5) `feat/sleeve-spotify-mark`: the logo and its link. Inline.
 - [x] **T2** An independent verifier over T1: a new command takes a value from the screen and opens a page (high risk, item 2).
 - [x] **T3** USER (S1): live look at the logo on the real Elepé, and a press.
-- [ ] **T4** (S6) Screens of the page when logging out, for approval.
-- [ ] **T5** (S6) The page and the deletion. High risk, item 1.
+- [x] **T4** (S6) Screens of the page when logging out, for approval.
+- [ ] **T5** (S6) The page and the deletion. High risk, items 1 and 4. Three pull requests, because together they pass 800 lines:
+  - [x] a. The deletion in the store.
+  - [x] b. The command, and the gate that holds back what is being stored.
+  - [x] c. The page.
+  - [ ] d. An independent verifier over the three.
+  - [ ] e. USER: live look on the development copy, and a deletion there.
 - [ ] **T6** (S7) Read the clauses of the Terms word for word against the MIT licence, then the texts.
 
 ## Log
@@ -38,5 +47,9 @@ Known and accepted by the maintainer or still open:
 - 2026-12-30, T2, first round: the command holds (only 22 letters and digits, on a fixed address; the refusal repeats nothing of the input). One blocker, S4: the error was cut on the back of the sleeve at 2x and 4x. It moves now. Tests added for it, for the key rows with the logo, and for the colour of each logo.
 - 2026-12-30, T2, second round: pass, nothing new.
 - 2026-12-30, T3, maintainer, on the real Elepé: the album opened in the Spotify desktop app and not in the browser, "mucho mejor". "De todo esto te doy el visto bueno".
+- 2026-12-30, maintainer, on the covers that move: "las portadas las dejamos como están, asumo el riesgo".
+- 2026-12-30, T4, maintainer, on two drawings of the first page: "Me gusta la A, vamos con esa": one sentence, then the two keys. Pictures in `C:/Users/Arnia/elepe-aside/log-out-prototypes/`. Proposed with them and not objected to: the Client ID and the display preferences are kept by "Delete everything".
+- 2026-12-30, T5 written. The tests of the store and of the page were seen failing first; those of the command were seen failing by taking away, one by one, the gate, the eject and the wait for the history.
+- Known: with the login ended by Spotify, the page cannot be reached until the listener connects again.
 - Known: at 1x, only used on a screen that fits nothing larger, the row on the back of the sleeve is wider than the card when the tracks are paged.
 - Read at the source on 2026-12-30: the [design rules](https://developer.spotify.com/documentation/design) ask for 70 px for the logo and 21 px for the icon, black on light and white on dark, and allow "Open Spotify" as the words of a link.

@@ -2,17 +2,47 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 
 use super::lock;
 use crate::model::{Album, Track, UtcMillis};
 use crate::ports::{
-    AlbumDetails, AlbumListenStatus, AlbumSummary, HeardAlbum, ListenId, ListenLog, PlayLog,
-    PlayRecord, PortError, PortErrorKind, PortResult, QuotaPause, QuotaPauseRepo, RequestKind,
-    ShelfRepo, SideListen,
+    AlbumDetails, AlbumListenStatus, AlbumSummary, HeardAlbum, ListenId, ListenLog, ListenerData,
+    PlayLog, PlayRecord, PortError, PortErrorKind, PortResult, QuotaPause, QuotaPauseRepo,
+    RequestKind, ShelfRepo, SideListen,
 };
+
+/// [`ListenerData`] that counts its erasures, or refuses them.
+#[derive(Debug, Default)]
+pub struct FakeListenerData {
+    erased: AtomicUsize,
+    failing: AtomicBool,
+}
+
+impl FakeListenerData {
+    /// How many times it was erased.
+    pub fn erased(&self) -> usize {
+        self.erased.load(Ordering::SeqCst)
+    }
+
+    /// Makes the next erasures fail, or work again.
+    pub fn fail(&self, failing: bool) {
+        self.failing.store(failing, Ordering::SeqCst);
+    }
+}
+
+#[async_trait]
+impl ListenerData for FakeListenerData {
+    async fn erase(&self) -> PortResult<()> {
+        if self.failing.load(Ordering::SeqCst) {
+            return Err(PortError::new(PortErrorKind::Storage, "held"));
+        }
+        self.erased.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+}
 
 /// [`ShelfRepo`] keeping albums in insertion order.
 #[derive(Debug, Default)]

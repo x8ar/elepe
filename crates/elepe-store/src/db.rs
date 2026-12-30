@@ -27,6 +27,9 @@ pub enum StoreError {
     /// A row the caller named does not exist.
     #[error("not found: {0}")]
     NotFound(String),
+    /// Something of the listener is still on disk after a deletion.
+    #[error("not deleted: {0}")]
+    NotDeleted(String),
     /// The blocking task running the query died.
     #[error("storage task failed: {0}")]
     Task(String),
@@ -40,6 +43,7 @@ impl StoreError {
             Self::Migration(_) => "Migration",
             Self::Corrupt(_) => "Corrupt",
             Self::NotFound(_) => "NotFound",
+            Self::NotDeleted(_) => "NotDeleted",
             Self::Task(_) => "Task",
         }
     }
