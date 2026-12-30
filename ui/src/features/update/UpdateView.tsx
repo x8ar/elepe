@@ -1,6 +1,7 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 
 import { CloseKey } from "../../components/CloseKey";
+import { ErrorText } from "../../components/ErrorText";
 import { Panel } from "../../components/Panel";
 import { PixelButton } from "../../components/PixelButton";
 import { panelRects } from "../turntable/scene/layout";
@@ -30,7 +31,7 @@ export interface UpdateViewProps {
  * leaves with a change of the page.
  */
 export function UpdateView({ page, onKey, onClose }: UpdateViewProps) {
-  const { heading, version, body, alert, items, progress, note, keys, close } = page;
+  const { heading, version, body, alert, hint, items, progress, note, keys, close } = page;
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus(), []);
   useEffect(() => {
@@ -60,7 +61,7 @@ export function UpdateView({ page, onKey, onClose }: UpdateViewProps) {
       )}
       {/* It is there, empty, before it says anything, so that a screen reader hears it. */}
       <p role="status" className={body ? (alert ? "update__alert" : undefined) : "sr-only"}>
-        {body}
+        {alert && !hint && body ? <ErrorText>{body}</ErrorText> : body}
       </p>
       {progress !== undefined && (
         <div

@@ -14,6 +14,8 @@ export interface UpdatePage {
   body?: string;
   /** The body is a failure, on a dark band. */
   alert?: boolean;
+  /** The body on the band says what to do first, and nothing failed. */
+  hint?: boolean;
   /** The points of the news. */
   items?: readonly string[];
   /** How much is done, in percent, or `null` when it cannot be told. No bar without it. */
@@ -49,7 +51,7 @@ function noticePage(snapshot: UpdateSnapshot, version: string): UpdatePage {
   return {
     heading: HEADINGS.offer,
     version,
-    ...(problem ? { body: PROBLEMS[problem], alert: true } : { body: TEXTS.offer }),
+    ...(problem ? { body: PROBLEMS[problem], alert: true, hint: problem === "sidePlaying" } : { body: TEXTS.offer }),
     keys: ["updateNow", "notNow", "skip"],
     close: true,
   };

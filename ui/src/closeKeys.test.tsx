@@ -121,7 +121,7 @@ describe("every Close key has the same label and placement rule (G3 F23)", () =>
   it("the shelf's sleeve that could not open: visible Close", () => {
     render(<SleeveView state={{ kind: "error", albumId: "a1", message: "No sleeve." }} onClose={() => undefined} />);
 
-    expectTheCloseRule(screen.getByText("No sleeve.").parentElement!, "Close sleeve");
+    expectTheCloseRule(screen.getByText("No sleeve.").closest<HTMLElement>(".sleeve")!, "Close sleeve");
   });
 
   it.each([

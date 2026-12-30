@@ -5,6 +5,7 @@ import { SleeveView } from "./SleeveView";
 import type { ShelfViewState, SleeveState } from "./shelfState";
 import type { ShownAlbum } from "./shelfStore";
 import "./shelf.css";
+import { ErrorText } from "../../components/ErrorText";
 import { PixelButton } from "../../components/PixelButton";
 
 export interface ShelfViewProps {
@@ -81,7 +82,9 @@ function Body({ state, index, onFlipTo, onRefresh, onRetryOther, onOpen, onPutOn
       const onRetry = state.retryable ? onRefresh : onRetryOther;
       return (
         <>
-          <p role="alert">{state.message}</p>
+          <p role="alert">
+            <ErrorText>{state.message}</ErrorText>
+          </p>
           {onRetry && (
             <PixelButton className="shelf__action" onClick={onRetry}>
               Try again
@@ -113,7 +116,11 @@ function Body({ state, index, onFlipTo, onRefresh, onRetryOther, onOpen, onPutOn
       const paused = state.problem?.paused === true;
       return (
         <>
-          {status && !paused && <p role={status.role}>{status.text}</p>}
+          {status && !paused && (
+            <p role={status.role}>
+              {status.role === "alert" ? <ErrorText>{status.text}</ErrorText> : status.text}
+            </p>
+          )}
           {onRetry && (
             <PixelButton className="shelf__action" onClick={onRetry}>
               Try again

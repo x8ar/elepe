@@ -23,6 +23,7 @@ import {
   displayLine,
   CONNECT_FIRST_TEXT,
   IDLE_TEXT,
+  isError,
   LIFT_FIRST_DESCRIPTION,
   LIFT_FIRST_TEXT,
   LOADING_TEXT,
@@ -457,6 +458,7 @@ export function TurntableView(props: TurntableViewProps) {
             <FitLine
               mode="always"
               clip={clip}
+              error={"title" in line && isError(line)}
               text={"title" in line ? line.title : titleLine(heading.text, recordFor(state))}
             />
           </div>
@@ -485,7 +487,7 @@ export function TurntableView(props: TurntableViewProps) {
                 {line.kind === "phase" ? line.text : ""}
               </p>
             )}
-            {!headingShown && <FitLine mode="always" clip={clip} text={line.text} />}
+            {!headingShown && <FitLine mode="always" clip={clip} error={isError(line)} text={line.text} />}
           </div>
           <Body {...props} />
         </Display>
