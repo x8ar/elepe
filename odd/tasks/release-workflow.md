@@ -1,0 +1,33 @@
+# Release workflow and rehearsal (step 8 of 1.1)
+
+Objective: a tag builds, signs and drafts a release that installed copies can update to, proven with real downloads before 1.1.0.
+Branches: one after another into `main`, under 800 authored lines each. The rehearsal happens in `x8ar/elepe-rehearsal`, never in `x8ar/elepe`.
+Tests: `pnpm -C ui test` (the scripts are in `ui/scripts/release`), the CI gates, and the rehearsal itself. Test first.
+
+## Specs
+
+- **S1. The tag starts it.** Pushing `vX.Y.Z` starts the workflow. It stops, with the reason, unless the tag is the version of `Cargo.toml`, the commit is in `main`, CI passed on it, and `CHANGELOG.md` has that version with its date. "(not released yet)" stops it.
+- **S2. The key is seen by one job.** The installer is built with no secret. Another job, in the protected environment `release`, only signs the finished file, with the version. It installs no other package and runs no build. The key is never printed or kept in an artifact.
+- **S3. Checked before it is offered.** The signature is verified with the public key of `tauri.conf.json`, over the bytes to be published, and has to carry the version. A wrong key, version or byte stops the release.
+- **S4. ASCII names.** The installer is published as `Elepe_X.Y.Z_x64-setup.exe`, and `latest.json` has that address. Its `version`, `pub_date` and `windows-x86_64` entry are what the updater reads.
+- **S5. A draft, never a release.** The workflow leaves a draft with the installer, its signature, `latest.json` and that version's part of the changelog. The maintainer publishes it. A release that exists is never overwritten.
+- **S6. The rehearsal.** In the scratch repository, with a throwaway key: one version updates to the next with a real download, Elepé reopens and nothing plays; then the cases of "Still to prove by hand" in `docs/development.md`. A person does them, in Windows Sandbox or a second Windows account, never in the maintainer's own session.
+- **S7. The checklist.** `docs/development.md` has the steps of a release, those of the maintainer among them: the environment with its reviewer, the two secrets, immutable releases, prerelease first and then latest.
+
+Assumptions (mine, not asked for word by word):
+- Beta is a prerelease of the same files: "latest" ignores it, so nobody else is offered it. How the maintainer's copy follows it is not built; to be decided before T5.
+
+## Tasks
+
+- [ ] **T1** (S1, S3, S4) The script: checks of the tag, notes, signature and `latest.json`. Inline.
+- [ ] **T2** (S1 to S5, S7) The workflow and the documentation. Inline.
+- [ ] **T3** (S2 to S5) The workflow run for real in the scratch repository, two versions. Inline.
+- [ ] **T4** An independent verifier over T1 and T2 (high risk, items 2 and 5).
+- [ ] **T5** USER (S6): the rehearsal by hand.
+- [ ] **T6** USER (S7): the environment, the secrets and immutable releases in `x8ar/elepe`.
+
+## Log
+
+- **L1** (2026-12-29, maintainer, on creating `x8ar/elepe-rehearsal`, public and only for the rehearsal): "Dale, te autorizo."
+- 2026-12-29, measured in the scratch repository: GitHub stores `Elepé_0.0.1_x64-setup.txt` as `Elepe_0.0.1_x64-setup.txt`, and the address with the accent answers 404. A `latest.json` with the name the build gives would break every update.
+- `tauri build` runs the UI build with its own environment, so signing there would show the key to every build package. `tauri signer sign --app-version` signs a finished file instead (Tauri CLI 2.12.1).
