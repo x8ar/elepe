@@ -236,13 +236,13 @@ Updates are signed with a key made once with `pnpm tauri signer generate`, with 
 
 The public half is in the settings, and a copy of it is in `src-tauri/tests/fixtures/release-key.pub`. Beside it, `release-key-check.txt.sig` is a signature of `release-key-check.txt` made with the real key, so a test can tell that the settings hold that key and no other. That signature carries no version, so no copy would take it as an update.
 
-Only a release build that asks for signed update files (`--config src-tauri/tauri.release.conf.json`) needs the private key. `pnpm tauri build`, `pnpm tauri dev` and the tests do not. CI signs with a key made for the run, whose public half replaces the real one for that build.
+Only the `sign` job of the release workflow uses the private key, on the finished installer (see [Making a release](#making-a-release)). `pnpm tauri build`, `pnpm tauri dev` and the tests do not. The `installer` job of CI signs while it builds (`--config src-tauri/tauri.release.conf.json`), with a key made for the run, whose public half replaces the real one for that build.
 
 ### Signed versions
 
-`requireSignedVersion` is on: a copy refuses a file whose signature does not carry the version on offer, so an old release cannot be offered again as a new one. CI checks that the build writes it.
+`requireSignedVersion` is on: a copy refuses a file whose signature does not carry the version on offer, so an old release cannot be offered again as a new one. CI checks that the build writes it, and the release workflow checks the one of the file it publishes.
 
-If the final release build turns out not to write it, the approved fallback is to ship with the option off. That is the maintainer's decision, and it changes the spec, the setting and its test together. Files must still be signed with our key.
+If the final release turns out not to carry it, the approved fallback is to ship with the option off. That is the maintainer's decision, and it changes the spec, the setting and its test together. Files must still be signed with our key.
 
 ### Accepted and open
 
@@ -258,6 +258,33 @@ No test starts an installer. Before 1.1.0 ships:
 - **Step 8, a rehearsal with real downloads:** one version updates to the next; Elepé reopens with `/R` and nothing plays; the signature of the release matches the public key; an antivirus or Smart App Control that blocks the launch leaves Elepé usable; a full disk; a clean machine.
 - **Also in the rehearsal:** the first run after installing, to see that the screen is ready well within the 20 seconds; and closing Elepé right after the yes, on a slow disk if there is one.
 - **Step 9, the privacy page:** it must say that each look shows GitHub the listener's IP address.
+
+## Making a release
+
+`.github/workflows/release.yml` does the work when a tag `vX.Y.Z` is pushed. It checks the tag, builds the installer without any secret, signs the finished file in a job of its own, checks that signature with the key of the settings, and leaves a **draft**. Nothing is published from a developer's machine.
+
+GitHub takes the accent off file names, so the installer is published as `Elepe_X.Y.Z_x64-setup.exe`, the name `latest.json` gives.
+
+### Once, by the maintainer
+
+In the settings of the repository:
+
+1. An environment called `release`, with the maintainer as required reviewer, limited to the tags `v*`.
+2. In that environment, not in the repository, the secrets `TAURI_SIGNING_PRIVATE_KEY` (the content of the key file) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+3. Immutable releases, so that the files of a published release cannot be changed.
+
+### Each release
+
+1. In a pull request: the version in `Cargo.toml` and `Cargo.lock`, the date of its part of `CHANGELOG.md` (`## X.Y.Z (YYYY-MM-DD)`), and its news in `updateTexts.ts`.
+2. Merge it, and wait for CI to pass on `main`.
+3. On that commit, run `node ui/scripts/release/cli.mjs check vX.Y.Z`. **A tag cannot be moved or deleted**, so a wrong one costs its number.
+4. `git tag -a vX.Y.Z -m "Elepé X.Y.Z"` and push the tag.
+5. Approve the `release` environment when GitHub asks. If a job fails for a reason outside the code, run it again.
+6. Read the draft: the notes, the installer, its `.sig` and `latest.json`. Publish it **as a pre-release**. Installed copies are not offered it.
+7. Install it from there and use it.
+8. Take the pre-release mark off and set it as the latest release. From then on every copy is offered it.
+
+A release that went wrong is fixed with a higher number. Marking it as a pre-release again only protects the copies that have not updated. The latest release must always carry `latest.json`, or every look fails.
 
 ## Building the installer
 
