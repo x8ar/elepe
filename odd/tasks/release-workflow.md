@@ -14,8 +14,7 @@ Tests: `pnpm -C ui test` (the scripts are in `ui/scripts/release`), the CI gates
 - **S6. The rehearsal.** In the scratch repository, with a throwaway key: one version updates to the next with a real download, Elepé reopens and nothing plays; then the cases of "Still to prove by hand" in `docs/development.md`. A person does them, in Windows Sandbox or a second Windows account, never in the maintainer's own session.
 - **S7. The checklist.** `docs/development.md` has the steps of a release, those of the maintainer among them: the environment with its reviewer, the two secrets, immutable releases, prerelease first and then latest.
 
-Assumptions (mine, not asked for word by word):
-- Beta is a prerelease of the same files: "latest" ignores it, so nobody else is offered it. How the maintainer's copy follows it is not built; to be decided before T5.
+- **S8. Beta by hand.** A pre-release is the same files; "latest" ignores it, so nobody is offered it. The maintainer installs it by hand and then sets it as latest. No setting in the app.
 
 ## Tasks
 
@@ -46,3 +45,4 @@ Assumptions (mine, not asked for word by word):
 - 2026-12-29, T7, change of key, the maintainer: "Va". Found while planning it: with one address, a copy that misses the transition release refuses every later one. So the transition release also moves to `latest-2.json`, and `latest.json` stays on it for good. Nothing is needed in 1.1.0 for that.
 - In the scratch repository, `v1.3.0` is the bridge and `v1.4.0` is signed with the new key only. With the published files: a 1.1.0 is offered 1.3.0 and its key accepts it; its key refuses 1.4.0; a 1.3.0 is offered 1.4.0 and accepts it. Checked with the script, not yet with installed copies.
 - 2026-12-29, T8, the maintainer, after doing it in Windows Sandbox: "Listo." Recorded there: 1.1.0 updated to 1.3.0 (05:54:58) and 1.3.0 to 1.4.0 (05:55:22), each open again by itself in about 2 s, no error in the log, and 1.4.0 said it was up to date.
+- 2026-12-29, how the maintainer's copy follows a pre-release. Asked with two ways, by hand (recommended) or a local setting: "Vamos con lo que recomendes vos". So S8, and the roadmap says it. The cost, told before: that copy does not try the update notice before the others.
