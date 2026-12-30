@@ -275,10 +275,18 @@ GitHub takes the accent off file names, so the installer is published as `Elepe_
 
 ### Once, by the maintainer
 
-In the settings of the repository:
+In the settings of the repository. The first and the third are in place since 2026-12-30:
 
 1. An environment called `release`, with the maintainer as required reviewer, limited by a rule of type **Tag** to `v*`. Leave "Prevent self-review" off, or nobody could approve, and do not let administrators skip the rules.
 2. In that environment, not in the repository, the secrets `TAURI_SIGNING_PRIVATE_KEY` (the content of the key file) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+   In a terminal of your own, and never by writing the password in the command. The second one asks for it and does not show it:
+
+   ```powershell
+   Get-Content -Raw "<path of the key file>" | gh secret set TAURI_SIGNING_PRIVATE_KEY --env release --repo x8ar/elepe
+   gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --env release --repo x8ar/elepe
+   gh secret list --env release --repo x8ar/elepe   # names only
+   ```
+
 3. Immutable releases, so that the files of a published release cannot be changed.
 
 ### Each release

@@ -25,7 +25,7 @@ Tests: `pnpm -C ui test` (the scripts are in `ui/scripts/release`), the CI gates
 - [x] **T5** USER (S6): the update by hand, on a clean Windows. Approved on 2026-12-29.
 - [x] **T7** (S6) The rest of "Still to prove by hand": a launch that an antivirus or Smart App Control blocks, a full disk, closing right after the yes.
 - [x] **T8** A change of the signing key, with installed copies. Done on 2026-12-29.
-- [ ] **T6** USER (S7): the environment, the secrets and immutable releases in `x8ar/elepe`.
+- [ ] **T6** USER (S7): the two secrets in the `release` environment of `x8ar/elepe`. The environment and immutable releases are done.
 
 ## Log
 
@@ -48,3 +48,5 @@ Tests: `pnpm -C ui test` (the scripts are in `ui/scripts/release`), the CI gates
 - 2026-12-29, how the maintainer's copy follows a pre-release. Asked with two ways, by hand (recommended) or a local setting: "Vamos con lo que recomendes vos". So S8, and the roadmap says it. The cost, told before: that copy does not try the update notice before the others.
 - 2026-12-30, T7, the maintainer, in Windows Sandbox: "Listo, todo funcionó como lo esperabamos." Recorded there: with 1 MB free, `NotSaved`; with programs in the temporary folder forbidden, `NotLaunched`, twice; the same copy of Elepé went on through all of it. With everything back to normal, a yes and a close right after ended in 1.3.0, open by itself.
 - What T7 did not cover: the block was a denied permission, not a real antivirus nor Smart App Control, and no slow disk was tried.
+- 2026-12-30, T6, the maintainer: "Dale, te autorizo. Hace todo hasta el paso donde tengo que cargar la clave, la contraseña y los comandos, eso lo hacemos mañana a primera hora." Done in `x8ar/elepe` and read back: the environment `release`, with `x8ar` as required reviewer, only for tags `v*`, with no way around for administrators; and immutable releases. It holds no secret yet.
+- Tried in the scratch repository with `v0.0.2`: a published pre-release is immutable, its file could not be replaced, and it could still be set as latest. Then `v1.4.0` was set as latest again.
