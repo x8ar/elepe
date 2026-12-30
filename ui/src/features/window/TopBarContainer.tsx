@@ -223,6 +223,9 @@ export function TopBarContainer({
         settingsControls={settingsShown ? SETTINGS_PANEL_ID : undefined}
         settingsButtonRef={settingsButton}
         onToggleSettings={() => {
+          if (!canClosePage) return;
+          // Settings opens on its heading, whatever page was left before.
+          focusAfter.current = null;
           onUpdatePagesChange([]);
           onSettingsOpenChange(!settingsShown);
         }}
@@ -235,6 +238,7 @@ export function TopBarContainer({
                 controls: page ? UPDATE_PANEL_ID : undefined,
                 word: word !== null,
                 onPress: () => {
+                  if (!canClosePage) return;
                   onSettingsOpenChange(false);
                   if (page) {
                     focusAfter.current = "opener";

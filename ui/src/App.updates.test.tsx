@@ -205,8 +205,15 @@ describe("the notice", () => {
     await waitFor(() => expect(page("Getting it ready")).toBeVisible());
     await tell({ ...OFFER, phase: "installing" });
     expect(page("Updating")).toBeVisible();
-    await user.keyboard("{Escape}");
-    expect(page("Updating")).toBeVisible();
+    // Nothing puts it away: Elepé is about to close.
+    for (const press of [
+      () => user.keyboard("{Escape}"),
+      () => user.click(gear()),
+      () => user.click(screen.getByRole("button", { name: "Update" })),
+    ]) {
+      await press();
+      expect(page("Updating")).toBeVisible();
+    }
   });
 
   it.each([
@@ -290,6 +297,18 @@ describe("the Updates row in Settings", () => {
 
     await waitFor(() => expect(row()).toHaveAccessibleName("Updates 1.1.0"));
     expect(row()).toHaveFocus();
+  });
+
+  it("the gear opens Settings on its heading, also after a page was left for another", async () => {
+    const { user } = await open(IDLE);
+    await user.click(gear());
+    await user.click(row());
+    await user.click(screen.getByRole("button", { name: "What's new" }));
+    await user.keyboard("{Escape}");
+
+    await user.click(gear());
+
+    expect(screen.getByRole("heading", { name: "Settings" })).toHaveFocus();
   });
 
   it("the gear leaves a page for Settings, and the key leaves Settings for the notice", async () => {

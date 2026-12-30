@@ -44,7 +44,7 @@ When a new version has to change how your shelf and history are saved, Elepé fi
 ### New versions, from Elepé itself
 
 - When a new version is ready, a key with an arrow shows at the top. Press it to update now, leave it for later or skip that version. Nothing is downloaded without your yes.
-- An update waits until no side is playing. Elepé closes, updates and opens again by itself, and your shelf and history are kept.
+- Elepé does not update while a side is playing: lift the needle first. It closes, updates and opens again by itself, and your shelf and history are kept.
 - After an update, a key with an "i" shows what is new.
 - "Updates" in Settings shows your version and looks for a new one when you ask. By itself, Elepé asks GitHub when you open it and once a day.
 
