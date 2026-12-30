@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
 
 # A newer push to a pull request cancels its older run, to save minutes. Every
-# other run has a group of its own: a push to `main` only looks at what it
-# changed, so none may be cancelled or replaced.
+# other run has a group of its own: a release asks that CI passed on its very
+# commit of `main`, so none may be cancelled or replaced.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
@@ -64,7 +64,8 @@ jobs:
       - run: pnpm -C ui typecheck
       - run: pnpm -C ui test
 
-  # Decides whether the (expensive) Tauri shell job is needed. A job-level
+  # Decides whether a pull request needs the (expensive) Tauri shell jobs. In
+  # `main` they always run: a release trusts that run. A job-level
   # `if` keeps the shell check reported as "skipped" on every pull request,
   # which satisfies required status checks, unlike workflow-level `paths`.
   changes:
@@ -114,7 +115,7 @@ jobs:
   tauri-shell:
     name: Tauri shell (clippy, test)
     needs: changes
-    if: needs.changes.outputs.shell == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.shell == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -155,7 +156,7 @@ jobs:
   windows:
     name: Windows (clippy, test)
     needs: changes
-    if: needs.changes.outputs.shell == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.shell == 'true'
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -181,7 +182,7 @@ jobs:
   notices:
     name: Third-party notices
     needs: changes
-    if: needs.changes.outputs.shell == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.shell == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

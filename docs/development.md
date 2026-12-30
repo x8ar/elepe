@@ -29,7 +29,7 @@ pnpm -C ui typecheck
 
 ### Windows in CI
 
-The `windows` job runs clippy and every test of the workspace on `windows-2025`, a fixed image and not `windows-latest`. It runs when a change touches the program: the shell, the crates, the UI, a manifest or lockfile, `rust-toolchain.toml`, `clippy.toml`, `about.toml`, `LICENSE`, the notices file or the workflow. For other changes it is reported as skipped. The Ubuntu jobs run too, because some tests only run on Unix.
+The `windows` job runs clippy and every test of the workspace on `windows-2025`, a fixed image and not `windows-latest`. In a pull request it runs when the change touches the program: the shell, the crates, the UI, a manifest or lockfile, `rust-toolchain.toml`, `clippy.toml`, `about.toml`, `LICENSE`, the notices file or the workflow. For other changes it is reported as skipped. In `main` it always runs, because a release trusts that run. The Ubuntu jobs run too, because some tests only run on Unix.
 
 To run the same two commands locally:
 
@@ -269,7 +269,7 @@ GitHub takes the accent off file names, so the installer is published as `Elepe_
 
 In the settings of the repository:
 
-1. An environment called `release`, with the maintainer as required reviewer, limited to the tags `v*`.
+1. An environment called `release`, with the maintainer as required reviewer, limited by a rule of type **Tag** to `v*`. Leave "Prevent self-review" off, or nobody could approve, and do not let administrators skip the rules.
 2. In that environment, not in the repository, the secrets `TAURI_SIGNING_PRIVATE_KEY` (the content of the key file) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 3. Immutable releases, so that the files of a published release cannot be changed.
 
@@ -279,8 +279,8 @@ In the settings of the repository:
 2. Merge it, and wait for CI to pass on `main`.
 3. On that commit, run `node ui/scripts/release/cli.mjs check vX.Y.Z`. **A tag cannot be moved or deleted**, so a wrong one costs its number.
 4. `git tag -a vX.Y.Z -m "Elepé X.Y.Z"` and push the tag.
-5. Approve the `release` environment when GitHub asks. If a job fails for a reason outside the code, run it again.
-6. Read the draft: the notes, the installer, its `.sig` and `latest.json`. Publish it **as a pre-release**. Installed copies are not offered it.
+5. Approve the `release` environment when GitHub asks, only for your own tag and only if "The tag can be released" passed in that run. **The approval gives the key to the workflow of that tag**, and a tag on another branch would bring its own workflow. If a job fails for a reason outside the code, run it again. If "Leave a draft" failed, first delete the draft it may have left, never the tag.
+6. Read the draft: the notes, the installer, its `.sig` and `latest.json`. Do not publish it with a file missing. Publish it **as a pre-release**. Installed copies are not offered it.
 7. Install it from there and use it.
 8. Take the pre-release mark off and set it as the latest release. From then on every copy is offered it.
 

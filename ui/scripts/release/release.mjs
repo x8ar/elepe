@@ -34,12 +34,12 @@ export function releaseNotes(changelog, version) {
 /** The lines of a minisign key or signature, which Tauri keeps in base64. */
 const lines = (text) => Buffer.from(text.trim(), "base64").toString("utf8").replaceAll("\r\n", "\n").split("\n");
 
-/** The public key as Node reads it: the fixed start of an Ed25519 key and its 32 bytes. */
+/** The public key: its id, and itself as Node reads it, the fixed start of an Ed25519 key and its 32 bytes. */
 function publicKey(pubkey) {
   const raw = Buffer.from(lines(pubkey)[1] ?? "", "base64");
   if (raw.length !== 42) throw new Error("the public key cannot be read");
   const der = Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), raw.subarray(10)]);
-  return createPublicKey({ key: der, format: "der", type: "spki" });
+  return { id: raw.subarray(2, 10), key: createPublicKey({ key: der, format: "der", type: "spki" }) };
 }
 
 /** Stops unless `signature` is that of `bytes`, by the key of `pubkey`, for `version`: what an installed copy asks. */
@@ -50,7 +50,8 @@ export function verifySignature(bytes, signature, pubkey, version) {
   if (raw.length !== 74 || raw.subarray(0, 2).toString() !== "ED" || !third?.startsWith(prefix) || !last) {
     throw new Error("the signature cannot be read");
   }
-  const key = publicKey(pubkey);
+  const { id, key } = publicKey(pubkey);
+  if (!id.equals(raw.subarray(2, 10))) throw new Error("the signature names another key than the settings");
   const own = raw.subarray(10);
   const hash = createHash("blake2b512").update(bytes).digest();
   if (!verify(null, hash, key, own)) throw new Error("the signature is not that of this file by the key of the settings");

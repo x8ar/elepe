@@ -11,14 +11,14 @@ const CARGO = '[workspace]\nmembers = []\n\n[workspace.package]\nedition = "2024
 const LOG = "# Changelog\n\nWords.\n\n## 1.1.0 (2027-01-15)\n\n### New\n\n- One.\n\n## 1.0.0 (2026-12-21)\n\n- Old.\n";
 
 /** A key and its signatures, in the format of minisign that Tauri writes. */
-function key() {
+function key(name = "12345678") {
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-  const id = Buffer.from("12345678");
+  const id = Buffer.from(name);
   const raw = publicKey.export({ format: "der", type: "spki" }).subarray(-32);
   const encode = (text: string) => Buffer.from(text).toString("base64");
   return {
     pub: encode(`untrusted comment: key\n${Buffer.concat([Buffer.from("Ed"), id, raw]).toString("base64")}\n`),
-    sign(bytes: Buffer, comment: string) {
+    sign(bytes: Buffer, comment: string, id = Buffer.from(name)) {
       const signature = sign(null, createHash("blake2b512").update(bytes).digest(), privateKey);
       const global = sign(null, Buffer.concat([signature, Buffer.from(comment)]), privateKey);
       const first = Buffer.concat([Buffer.from("ED"), id, signature]).toString("base64");
@@ -72,6 +72,11 @@ describe("the signature", () => {
     expect(() => verifySignature(bytes, good, key().pub, "1.1.0")).toThrow("file");
     const forged = Buffer.from(Buffer.from(good, "base64").toString().replace("version:1.1.0", "version:1.2.0")).toString("base64");
     expect(() => verifySignature(bytes, forged, mine.pub, "1.2.0")).toThrow("comment");
+  });
+
+  it("stops the release when it names another key, as an installed copy does", () => {
+    const other = mine.sign(bytes, comment, Buffer.from("87654321"));
+    expect(() => verifySignature(bytes, other, mine.pub, "1.1.0")).toThrow("another key");
   });
 
   it("stops the release with another version, none, or two", () => {

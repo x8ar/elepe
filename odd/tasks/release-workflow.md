@@ -22,7 +22,7 @@ Assumptions (mine, not asked for word by word):
 - [x] **T1** (S1, S3, S4) The script: checks of the tag, notes, signature and `latest.json`. Inline.
 - [ ] **T2** (S1 to S5, S7) The workflow and the documentation. Inline.
 - [ ] **T3** (S2 to S5) The workflow run for real in the scratch repository, two versions. Inline.
-- [ ] **T4** An independent verifier over T1 and T2 (high risk, items 2 and 5).
+- [x] **T4** An independent verifier over T1 and T2 (high risk, items 2 and 5).
 - [ ] **T5** USER (S6): the rehearsal by hand.
 - [ ] **T6** USER (S7): the environment, the secrets and immutable releases in `x8ar/elepe`.
 
@@ -33,3 +33,4 @@ Assumptions (mine, not asked for word by word):
 - `tauri build` runs the UI build with its own environment, so signing there would show the key to every build package. `tauri signer sign --app-version` signs a finished file instead (Tauri CLI 2.12.1).
 - T1 done in `7f1cf32`: 21 tests, each file seen to fail first for want of its script.
 - 2026-12-29, scratch repository: the tag `v1.3.0` over version 1.1.0 stopped in the first job, with the reason, and nothing was built.
+- 2026-12-29, T4: the verifier found S1 and S7 not met, and S2 to S5 met by reading. Fixed: CI in `main` could pass with the shell and Windows jobs skipped, so they always run there; the script did not compare the id of the key, as the updater does; the version of the built file was not checked; artifacts lasted 7 days, now 30; the guide did not say what to do with a half-made draft, nor that approving gives the key to the workflow of that tag. The first and the half-made draft were not reproduced: they come from reading the workflow and the source of `gh`.
