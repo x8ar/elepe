@@ -6,6 +6,8 @@ import { SleeveView } from "./features/shelf/SleeveView";
 import { fourSides, reduceMotion, restoreMotion, snapshot, twoSides } from "./features/turntable/testFixtures";
 import { TurntableView } from "./features/turntable/TurntableView";
 import type { TurntableViewState } from "./features/turntable/turntableState";
+import { pageFor } from "./features/update/updatePage";
+import { UpdateView } from "./features/update/UpdateView";
 import { SettingsView } from "./features/window/SettingsView";
 
 beforeEach(reduceMotion);
@@ -81,6 +83,22 @@ describe("every Close key has the same label and placement rule (G3 F23)", () =>
     );
 
     expectTheCloseRule(screen.getByRole("region", { name: "Settings" }), "Close settings");
+  });
+
+  it.each([
+    ["the notice", "notice", "New version ready", "Close updates"],
+    ["the news", "news", "What's new", "Close news"],
+  ] as const)("%s: visible Close, named for what it closes", (_name, page, heading, name) => {
+    const offer = { phase: "offered", installed: "1.1.0", offered: "1.2.0", received: null, total: null } as const;
+    render(
+      <UpdateView
+        page={pageFor(page, { ...offer, problem: null, news: false })}
+        onKey={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+
+    expectTheCloseRule(screen.getByRole("region", { name: heading }), name);
   });
 
   it.each([

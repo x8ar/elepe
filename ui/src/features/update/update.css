@@ -1,0 +1,79 @@
+/* The pages about updates, on the rect and the text rules of the settings panel (.settings): 6 art px between blocks.
+   They lie over Settings too, which opens them. */
+.panel.update {
+  z-index: 6;
+  gap: calc(6 * var(--px, 1px));
+}
+
+/* The heading at the left and the version at the right, on one row. */
+.update__head {
+  display: flex;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+
+/* A failure takes the place of the text on a dark band, so that the change is noticed. Two classes: the panel takes the
+   padding off its text. */
+.update .update__alert {
+  padding: calc(2 * var(--px, 1px)) calc(3 * var(--px, 1px));
+  background: var(--elepe-color-ink);
+}
+
+.update__items {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6 * var(--px, 1px));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Each point after a small square. */
+.update__items li {
+  position: relative;
+  padding-left: calc(8 * var(--px, 1px));
+}
+
+.update__items li::before {
+  content: "";
+  position: absolute;
+  left: var(--px, 1px);
+  top: calc(4 * var(--px, 1px));
+  width: calc(3 * var(--px, 1px));
+  height: calc(3 * var(--px, 1px));
+  background: var(--elepe-color-mist);
+}
+
+/* A pressed-in slot, filled from the left in whole art pixels (--w). */
+.update__bar {
+  box-sizing: border-box;
+  flex: none;
+  height: calc(8 * var(--px, 1px));
+  padding: var(--px, 1px);
+  border: var(--px, 1px) solid;
+  border-color: var(--elepe-color-ink) var(--elepe-color-sage) var(--elepe-color-sage) var(--elepe-color-ink);
+  background: var(--elepe-color-ink);
+}
+
+.update__bar div {
+  width: calc(var(--w) * var(--px, 1px));
+  height: 100%;
+  background: var(--elepe-color-mist);
+}
+
+.update__keys {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--px, 1px));
+}
+
+/* The key that says yes. */
+.update__lit {
+  background: var(--elepe-color-mist);
+}
+
+/* At the bottom, 1 art px above the end of the panel. */
+.update .close-key {
+  margin-top: auto;
+  margin-bottom: var(--px, 1px);
+}
