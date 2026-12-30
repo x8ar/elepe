@@ -16,9 +16,10 @@ This replaces what `openspec/specs/app-shell/spec.md` says of a disc change ("no
 ## Tasks
 
 - [x] **T1** (S1 to S5) The trip, the hold of the lines and the tests. Inline.
-- [ ] **T2** USER: live look at the change of disc, from the sleeve and from the key at the runout.
+- [x] **T2** USER: live look at the change of disc, from the sleeve and from the key at the runout.
 
 ## Log
 
 - 2026-12-30, maintainer: "estamos viendo una animación de discos pasando por la interfaz y sí o sí hay que desenfocar el fondo". On the flip: "no se mueve a través de la interfaz, lo hace [...] sobre su propio espacio".
+- 2026-12-30, T2, maintainer, after the live look: "Dale, me gustó".
 - Known: if the backend took longer to answer than the sleeve takes to go back (about 0.7 s), the lines would go with the sleeve and come back with the change.
