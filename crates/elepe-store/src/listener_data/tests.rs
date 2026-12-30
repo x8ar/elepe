@@ -97,6 +97,20 @@ impl Bench {
         file
     }
 
+    /// Whether a file beside the copies still has the word in its bytes.
+    fn holds_a_word(&self) -> bool {
+        fs::read_dir(self.dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|file| file.is_file())
+            .any(|file| {
+                let bytes = fs::read(file).unwrap_or_default();
+                bytes
+                    .windows(PLANTED.len())
+                    .any(|part| part == PLANTED.as_bytes())
+            })
+    }
+
     /// How many rows each table of the schema has, whatever tables there are.
     async fn rows(&self) -> Vec<(String, i64)> {
         let count = |conn: &mut Connection| {
@@ -137,23 +151,23 @@ async fn every_table_is_emptied_but_for_the_quota_pauses() {
 #[tokio::test]
 async fn no_file_holds_a_word_of_it_while_elepe_is_still_open() {
     let bench = Bench::filled().await;
-    let holds = || {
-        fs::read_dir(bench.dir.path())
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .filter(|file| file.is_file())
-            .any(|file| {
-                let bytes = fs::read(file).unwrap_or_default();
-                bytes
-                    .windows(PLANTED.len())
-                    .any(|part| part == PLANTED.as_bytes())
-            })
-    };
-    assert!(holds());
+    assert!(bench.holds_a_word());
 
     bench.data.erase().await.unwrap();
 
-    assert!(!holds());
+    assert!(!bench.holds_a_word());
+}
+
+#[tokio::test]
+async fn a_close_between_the_rows_and_the_file_is_made_good_by_the_next_try() {
+    let bench = Bench::filled().await;
+    let rows_only = |conn: &mut Connection| Ok(conn.execute_batch(ERASE)?);
+    bench.db.run(rows_only).await.unwrap();
+    assert!(bench.holds_a_word());
+
+    bench.data.erase().await.unwrap();
+
+    assert!(!bench.holds_a_word());
 }
 
 #[tokio::test]
