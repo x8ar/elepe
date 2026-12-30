@@ -708,7 +708,7 @@ describe("SceneView draws the label of the record on the platter (R4-7)", () => 
     }
   });
 
-  it("a disc change keeps the old label through the hold and up to trip tick 24, and has the new one from tick 25 (the rings' own tick)", async () => {
+  it("a disc change keeps the old label through the hold and up to trip tick 30, and has the new one from tick 31 (the rings' own tick)", async () => {
     twoLabels();
     const fake = fakeMotion({ arm: armTuple("cued", null) });
     const view = render(<SceneView state={on(0)} motion={fake.motion} source={source} />);
@@ -723,10 +723,10 @@ describe("SceneView draws the label of the record on the platter (R4-7)", () => 
 
     for (const [index, tick] of changeDiscTrip().entries()) {
       fake.frame.trip = tick;
-      fake.frame.away = true;
-      fake.frame.outgoing = index < 24;
+      fake.frame.away = tick.away;
+      fake.frame.outgoing = index < 30;
       fake.emit();
-      expect(visible(view.container).map(fills), `tick ${index + 1}`).toEqual([wanted(index < 24 ? 1 : 2)]);
+      expect(visible(view.container).map(fills), `tick ${index + 1}`).toEqual([wanted(index < 30 ? 1 : 2)]);
     }
 
     fake.frame.trip = null;
@@ -1245,9 +1245,9 @@ describe("SceneView hands the cover to the trip overlay and takes it back (R2-D2
     expect(marks).toEqual(Array(47).fill(true));
   });
 
-  it("a disc change has the overlay draw the cover on all 48 ticks, and the bay's own cover shows again from the resting frame", () => {
+  it("a disc change has the overlay draw the cover on all 60 ticks, and the bay's own cover shows again from the resting frame", () => {
     const { marks, fake, root } = handed(changeDiscTrip());
-    expect(marks).toEqual(Array(48).fill(true));
+    expect(marks).toEqual(Array(60).fill(true));
     fake.frame.trip = null;
     fake.emit();
     expect(root).not.toHaveAttribute("data-trip-cover");
@@ -1318,8 +1318,8 @@ describe("SceneView while the trip's disc is away (R2-D2, R2-D3, 5.69m)", () => 
         else seated += 1;
       }
     }
-    // A load and an eject have six seated ticks (the dither's), a disc change none.
-    expect([away, seated]).toEqual([41 + 41 + 48, 6 + 6]);
+    // A load and an eject have six seated ticks (the dither's), a disc change six at each end.
+    expect([away, seated]).toEqual([41 + 41 + 48, 6 + 6 + 12]);
 
     show(null);
     expect(drawn(container, "flip-mat")).toHaveLength(0);
@@ -1361,8 +1361,8 @@ describe("SceneView while the trip's disc is away (R2-D2, R2-D3, 5.69m)", () => 
     for (const tick of load.slice(41)) expect(new Set(names(tick))).toEqual(new Set(SEATED));
     // The eject is the reverse: seated for its two dim-in ticks, away from the lift to the last tick.
     for (const [index, tick] of TRIPS.eject.entries()) expect([index, names(tick).length > 0]).toEqual([index, index < 6]);
-    // A disc change hides them on all 48 ticks.
-    for (const tick of TRIPS["disc change"]) expect(names(tick)).toEqual([]);
+    // A disc change hides them for the 48 ticks of the flight, between its two dims.
+    for (const [index, tick] of TRIPS["disc change"].entries()) expect([index, names(tick).length > 0]).toEqual([index, index < 6 || index >= 54]);
   });
 
   it("the arm, its shadow, the arm base, the lever and the light keep the same frame and position on every tick of a load, an eject and a disc change", () => {
@@ -1447,12 +1447,12 @@ describe("SceneView clips the label of a disc in flight and shows the seated rin
     const radiiA = ringRadii(shaped.sides[0]!.tracks.map((track) => track.duration_ms));
     const radiiC = ringRadii([150_000, 150_000, 150_000, 150_000]);
 
-    it("the rings are the seated record's: the leaving side's until the lift, none on any tick from the lift to the landing, and the new side's own ringRadii after it, never side A's reused", () => {
+    it("the rings are the seated record's: the leaving side's until the lift, none on any tick from the lift to the landing, and from there the new side's own ringRadii, never side A's reused", () => {
       const fake = fakeMotion({ arm: armTuple("cued", null) });
       const view = scene(on(0), fake.motion);
       view.rerender(<SceneView state={on(2)} motion={fake.motion} source={fakeSource} />);
       const trip = changeDiscTrip();
-      expect(trip).toHaveLength(48);
+      expect(trip).toHaveLength(60);
       expect(radiiA).not.toEqual(radiiC);
 
       // The arm goes back with the record still seated: the side that leaves keeps its rings, the new side's wait.
@@ -1463,10 +1463,12 @@ describe("SceneView clips the label of a disc in flight and shows the seated rin
 
       for (const [index, tick] of trip.entries()) {
         fake.frame.trip = tick;
-        fake.frame.away = true;
-        fake.frame.outgoing = index < 24;
+        fake.frame.away = tick.away;
+        fake.frame.outgoing = index < 30;
         fake.emit();
-        expect(drawn(view.container, "ring", "ring-outgoing", "ring-squash", "ring-squash-outgoing"), `tick ${index}`).toHaveLength(0);
+        expect(frames(view.container, "ring-outgoing"), `tick ${index}`).toEqual(index < 6 ? radiiA.map(ringFrame) : []);
+        expect(frames(view.container, "ring"), `tick ${index}`).toEqual(index >= 54 ? radiiC.map(ringFrame) : []);
+        expect(drawn(view.container, "ring-squash", "ring-squash-outgoing"), `tick ${index}`).toHaveLength(0);
       }
 
       // The resting frame: the trip is over and the new side's rings, its own, show.

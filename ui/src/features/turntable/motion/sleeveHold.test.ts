@@ -7,6 +7,7 @@ const facts = (over: Partial<HoldFacts> = {}): HoldFacts => ({
   sleeveOut: false,
   wasOut: false,
   shown: true,
+  changingDisc: false,
   timedOut: false,
   ...over,
 });
@@ -39,15 +40,24 @@ describe("nextHold", () => {
     ["the engine is quiet: the deck lets the record go", "leaving", { ...gone, shown: false }, "none"],
     ["a record is on again", "leaving", {}, "none"],
     ["the time limit does not cut a trip", "leaving", { ...gone, timedOut: true }, "leaving"],
+
+    ["another disc is chosen: the sleeve is on its way", "none", { changingDisc: true, ...moving }, "changing"],
+    ["another disc, the answer with the sleeve just in the bay", "none", { changingDisc: true, wasOut: true }, "changing"],
+    ["another disc with no sleeve out: the trip's own lines", "none", { changingDisc: true }, "none"],
+    ["the disc change runs", "changing", { changingDisc: true }, "changing"],
+    ["the time limit does not cut a disc change", "changing", { changingDisc: true, timedOut: true }, "changing"],
+    ["the disc change is over, or never ran", "changing", {}, "none"],
+    ["the sleeve is opened again", "changing", { changingDisc: true, wanted: true, ...moving }, "none"],
+    ["the record goes during the disc change", "changing", { ...gone, changingDisc: true }, "leaving"],
   ])("%s: from %s", (_, hold, over, expected) => {
     expect(nextHold(hold, facts(over))).toBe(expected);
   });
 
   it("settles in one more step on the same facts", () => {
-    for (const hold of ["none", "waiting", "sent", "leaving"] as const) {
+    for (const hold of ["none", "waiting", "sent", "leaving", "changing"] as const) {
       for (const onPlatter of [true, false]) {
-        for (const shown of [true, false]) {
-          const now = facts({ onPlatter, shown, wasOut: true });
+        for (const [shown, changingDisc] of [[true, false], [false, false], [true, true]] as const) {
+          const now = facts({ onPlatter, shown, changingDisc, wasOut: true });
           const once = nextHold(hold, now);
           // A second look is taken with what the first one saw as the last commit.
           const settled = { ...now, wasOut: now.sleeveOut };

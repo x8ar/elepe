@@ -395,13 +395,14 @@ export function TurntableView(props: TurntableViewProps) {
   const sleeveOut = available && (openFor !== null || pullStep !== null);
   // "Put back" pressed while the sleeve is on its way to the bay waits for it: an eject takes the cover from the bay, so
   // at once it would cut the put-back. Opening the sleeve again, or the record leaving, takes the request back. The
-  // lines wait for the eject's own.
+  // lines wait for the eject's own, and for those of a change of disc.
   const { level: lines, putBack } = useSleeveLines({
     step: linesFor(pullStep?.index ?? null, sleeveOut),
     sleeveOut,
     wanted,
     onPlatter: record !== null,
     shown: shown !== null,
+    tripping,
     onEject: props.onEject,
   });
   // Told before the paint, so the sleeve and its lines change in one frame.

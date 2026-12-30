@@ -316,7 +316,7 @@ describe("the wiring of the trips: the scene end to end (R2-D2, R2-D3, 5.69o)", 
     expect(overlay).not.toHaveAttribute("data-cover");
   });
 
-  it("a change to another disc runs the 48 ticks with no dither and the cover on bayCover throughout, and ends on the new side's rings (side A to side C through the container)", async () => {
+  it("a change to another disc runs the 60 ticks, lined for as long as the disc is away and with the cover on bayCover throughout, and ends on the new side's rings (side A to side C through the container)", async () => {
     const world = setUp(cuedOn(0), double);
     await loaded(world);
     const radiiA = ringRadii(double.sides[0]!.tracks.map((track) => track.duration_ms));
@@ -329,15 +329,16 @@ describe("the wiring of the trips: the scene end to end (R2-D2, R2-D3, 5.69o)", 
     const ticks = await play(world);
     const trip = ticks.filter((tick) => tick.disc !== null);
 
-    expect(trip).toHaveLength(48);
-    expect(ticks.every((tick) => tick.dim === null)).toBe(true);
+    expect(trip).toHaveLength(60);
+    // The record flies for the 48 ticks between the two dims, and the lines are whole on every one of them.
+    expect(trip.map((tick) => tick.away)).toEqual([...Array(6).fill(false), ...Array(48).fill(true), ...Array(6).fill(false)]);
     for (const tick of trip) {
       expect(tick.cover).toEqual({ ...bayCover });
-      expect([tick.away, tick.tripAway]).toEqual([true, true]);
+      expect(tick.tripAway).toBe(tick.away);
+      if (tick.away) expect(tick.dim).toBe("8");
       expect(tick.squash).toBeNull();
     }
     // The side that leaves keeps its rings until the lift; none shows while the disc is away; the new side's own show at the end.
-    expect(ticks[0]!.away).toBe(true);
     expect(world.scene).not.toHaveAttribute("data-away");
     const frames = [...world.container.querySelectorAll<HTMLElement>('[data-layer="ring"]')].map((el) => Number(el.style.getPropertyValue("--frame")));
     expect(frames).toEqual(radiiC.map(ringFrame));
@@ -449,7 +450,7 @@ describe("the wiring of the trips: the scene end to end (R2-D2, R2-D3, 5.69o)", 
       world.clock.step();
       await act(async () => undefined);
     }
-    expect(ticks).toBeGreaterThanOrEqual(48);
+    expect(ticks).toBeGreaterThanOrEqual(60);
     expect(key()).not.toHaveAttribute("aria-disabled");
   });
 

@@ -83,11 +83,11 @@ describe("the counts of a trip, the floors of the prototype's plan (5.69a)", () 
     expect(GROW_TICKS).toBe(DISC_SIZES.length + 2);
   });
 
-  it("add up to the 47 ticks of a load and the 48 of a disc change", () => {
+  it("add up to the 47 ticks of a load and the 60 of a disc change", () => {
     expect(LOAD_TICKS).toBe(47);
     expect(LOAD_TICKS).toBe(DIM_TICKS + COVER_TICKS + HOLD_TICKS + OUT_TICKS + GROW_TICKS + LAND_TICKS + DIM_TICKS);
-    expect(CHANGE_DISC_TICKS).toBe(48);
-    expect(CHANGE_DISC_TICKS).toBe(2 * (LAND_TICKS + GROW_TICKS + OUT_TICKS));
+    expect(CHANGE_DISC_TICKS).toBe(60);
+    expect(CHANGE_DISC_TICKS).toBe(2 * (DIM_TICKS + LAND_TICKS + GROW_TICKS + OUT_TICKS));
   });
 });
 
@@ -406,7 +406,9 @@ describe("an eject (R2-D3)", () => {
 });
 
 describe("a disc change (R2-D3, 5.69 Q3: built from the approved load and eject parts)", () => {
-  const change = changeDiscTrip();
+  const whole = changeDiscTrip();
+  // The dim comes in before the flight and goes out after it, with the record on its seat.
+  const [dimIn, change, dimOut] = [whole.slice(0, DIM_TICKS), whole.slice(DIM_TICKS, -DIM_TICKS), whole.slice(-DIM_TICKS)];
   const lift = slice(change, 0, LAND_TICKS);
   const shrink = slice(change, LAND_TICKS, GROW_TICKS);
   const into = slice(change, LAND_TICKS + GROW_TICKS, OUT_TICKS);
@@ -414,20 +416,25 @@ describe("a disc change (R2-D3, 5.69 Q3: built from the approved load and eject 
   const grow = slice(change, LAND_TICKS + GROW_TICKS + 2 * OUT_TICKS, GROW_TICKS);
   const land = slice(change, LAND_TICKS + 2 * GROW_TICKS + 2 * OUT_TICKS, LAND_TICKS);
 
-  it("is 48 ticks: lift 2, shrink 14, into the sleeve 8, out 8, grow 14 and landing 2", () => {
+  it("is 60 ticks: dim in 6, lift 2, shrink 14, into the sleeve 8, out 8, grow 14, landing 2 and dim out 6", () => {
+    expect(whole).toHaveLength(60);
     expect(change).toHaveLength(48);
     expect([lift, shrink, into, out, grow, land].map((part) => part.length)).toEqual([2, 14, 8, 8, 14, 2]);
     expect(lift.length + shrink.length + into.length + out.length + grow.length + land.length).toBe(change.length);
   });
 
-  it("(R3-3) has the dither 0, the shelf 0 and the cover on the bay on every tick: no cover trip, no dim, no shelf", () => {
-    for (const tick of change) {
-      expect([tick.dim, tick.shelf]).toEqual([0, 0]);
+  it("has the lines whole for the whole flight, in as an eject's and out as a load's, and the cover on the bay with no shelf throughout", () => {
+    expect(dimIn).toEqual(ejectTrip(ORIGIN).slice(0, DIM_TICKS));
+    expect(dimOut).toEqual(loadTrip(ORIGIN).slice(-DIM_TICKS));
+    expect(whole.map((tick) => tick.dim)).toEqual([0, 1, 3, 4, 5, 7, ...Array(48).fill(8), 7, 5, 4, 3, 1, 0]);
+    for (const tick of whole) {
+      expect(tick.shelf).toBe(0);
       expect(tick.cover).toEqual(covering(bayCover));
     }
   });
 
-  it("has the disc away from the first tick to the last", () => {
+  it("has the disc away for the whole flight, and seated while the dim comes and goes", () => {
+    expect(whole.map((tick) => tick.away)).toEqual([...Array(6).fill(false), ...Array(48).fill(true), ...Array(6).fill(false)]);
     for (const tick of change) {
       expect(tick.away).toBe(true);
       expect(tick.disc).not.toBeNull();
@@ -445,7 +452,7 @@ describe("a disc change (R2-D3, 5.69 Q3: built from the approved load and eject 
     expect(into.map((t) => t.disc?.above)).toEqual(Array(OUT_TICKS).fill(false));
   });
 
-  it("(R3-4) is the reverse of out, grow and landing followed by out, grow and landing: 48 ticks", () => {
+  it("(R3-4) is the reverse of out, grow and landing followed by out, grow and landing: 48 ticks, between the dims", () => {
     const load = loadTrip(ORIGIN);
     const part = slice(load, AT.out, OUT_TICKS + GROW_TICKS + LAND_TICKS);
     expect(part).toHaveLength(24);
@@ -481,7 +488,7 @@ describe("a disc change (R2-D3, 5.69 Q3: built from the approved load and eject 
   });
 
   it("is pure: it takes nothing and gives the same ticks every time", () => {
-    expect(changeDiscTrip()).toEqual(change);
-    expect(changeDiscTrip()).not.toBe(change);
+    expect(changeDiscTrip()).toEqual(whole);
+    expect(changeDiscTrip()).not.toBe(whole);
   });
 });

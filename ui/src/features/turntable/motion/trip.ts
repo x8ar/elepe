@@ -21,8 +21,8 @@ export const LAND_TICKS = 2;
 
 /** A load, 47 ticks: dim in, cover, hold, out, grow, landing and dim out. An eject is the same ticks in reverse. */
 export const LOAD_TICKS = 2 * DIM_TICKS + COVER_TICKS + HOLD_TICKS + OUT_TICKS + GROW_TICKS + LAND_TICKS;
-/** A disc change: lift, shrink and into the sleeve, then out, grow and landing (no cover trip, no dim, no hold). */
-export const CHANGE_DISC_TICKS = 2 * (LAND_TICKS + GROW_TICKS + OUT_TICKS);
+/** A disc change, 60 ticks: dim in, lift, shrink and into the sleeve, then out, grow, landing and dim out (no cover trip, no hold). */
+export const CHANGE_DISC_TICKS = 2 * (DIM_TICKS + LAND_TICKS + GROW_TICKS + OUT_TICKS);
 
 /** The disc in flight: its size (a `record-size` disc, or the record at 125), its box in whole art pixels, its shadow's offset and whether it is drawn over the cover. */
 export interface TripDisc {
@@ -140,6 +140,13 @@ function landTicks(): Trip[] {
   return ([1, 0] as const).map((shadow) => onBay({ disc: flying(RECORD_SIZE, seat, shadow, true) }));
 }
 
+/** The dim out, 6 ticks: the lines go with the record seated and the cover the bay's own, drawn above them to the last tick. */
+function dimOutTicks(): Trip[] {
+  return DIM_OUT.map(
+    (dim): Trip => ({ dim, shelf: 0, cover: copy(bayCover), disc: flying(RECORD_SIZE, seat, 0, true), away: false }),
+  );
+}
+
 /**
  * A load, 47 ticks at least (R3-3): dim in 6 (levels 1, 3, 4, 5, 7 and 8 of 16, the shelf drawn at 13 and 11 and hidden whole at 8,
  * 5, 3 and 0) with the cover on `origin`, cover to the bay 8, hold 3, out of the sleeve 8, grow and travel 14, landing 2
@@ -150,9 +157,6 @@ function landTicks(): Trip[] {
  */
 export function loadTrip(origin: Rect): Trip[] {
   const dimIn = DIM_IN.map((dim, k): Trip => onBay({ dim, shelf: SHELF_IN[k]!, cover: copy(origin) }));
-  const dimOut = DIM_OUT.map(
-    (dim): Trip => ({ dim, shelf: 0, cover: copy(bayCover), disc: flying(RECORD_SIZE, seat, 0, true), away: false }),
-  );
   return [
     ...dimIn,
     ...coverTicks(origin),
@@ -160,7 +164,7 @@ export function loadTrip(origin: Rect): Trip[] {
     ...outTicks(),
     ...growTicks(),
     ...landTicks(),
-    ...dimOut,
+    ...dimOutTicks(),
   ];
 }
 
@@ -170,11 +174,12 @@ export function ejectTrip(origin: Rect): Trip[] {
 }
 
 /**
- * A disc change, 48 ticks (R3-3): the reverse of the load's ticks 18 to 41 (lift 2, shrink 14 and into the sleeve 8), then
- * ticks 18 to 41 (out 8, grow 14, landing 2), with the cover staying on the bay, no dither, no shelf and no hold. The disc
- * is away from the first tick to the last, and carries its side's rings on all of them (R3-1).
+ * A disc change, 60 ticks: the reverse of the load's ticks 18 to 47 (dim in 6, lift 2, shrink 14 and into the sleeve 8),
+ * then ticks 18 to 47 (out 8, grow 14, landing 2 and dim out 6), with the cover staying on the bay, no shelf and no hold.
+ * The lines are whole for as long as a disc is in flight, as in a load and an eject. The disc is away for the 48 ticks
+ * between the two dims, and carries its side's rings on all of them (R3-1).
  */
 export function changeDiscTrip(): Trip[] {
-  const leaving = [...landTicks().reverse(), ...growTicks().reverse(), ...outTicks().reverse()];
-  return [...leaving, ...outTicks(), ...growTicks(), ...landTicks()].map((tick): Trip => ({ ...tick, dim: 0, shelf: 0 }));
+  const arriving = () => [...outTicks(), ...growTicks(), ...landTicks(), ...dimOutTicks()];
+  return [...arriving().reverse(), ...arriving()];
 }
