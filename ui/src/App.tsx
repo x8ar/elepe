@@ -16,10 +16,12 @@ import { createShelfStore } from "./features/shelf/shelfStore";
 import { ART_SIZE, panelRects } from "./features/turntable/scene/layout";
 import { TurntableContainer } from "./features/turntable/TurntableContainer";
 import { createTurntableStore } from "./features/turntable/turntableStore";
+import type { UpdatePageName } from "./features/update/updatePage";
+import { createUpdateStore } from "./features/update/updateStore";
 import { useScreenFocus } from "./features/window/screenFocus";
 import { TextMetricsProvider } from "./features/window/TextMetricsContext";
 import { TopBarContainer } from "./features/window/TopBarContainer";
-import { authApi, preferencesApi, shelfApi, turntableApi } from "./ipc/client";
+import { authApi, preferencesApi, shelfApi, turntableApi, updateApi } from "./ipc/client";
 import "./styles/device.css";
 
 export interface AppProps {
@@ -97,6 +99,11 @@ export function App({ preferences: provided }: AppProps) {
   // The settings panel is over the device; while it is open the device behind it
   // is `inert`, so Tab and assistive technology stay in the panel and the top bar.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The pages about updates lie over the device in the same way. Nothing opens them but a key.
+  const [updates] = useState(() => createUpdateStore(updateApi));
+  useEffect(() => updates.listen(), [updates]);
+  const [updatePages, setUpdatePages] = useState<readonly UpdatePageName[]>([]);
+  const covered = settingsOpen || updatePages.length > 0;
   // Counts the times Settings closed for the session screen: its page takes focus once the device is no longer inert,
   // also when it was already the page that showed.
   const [toSession, setToSession] = useState(0);
@@ -141,11 +148,14 @@ export function App({ preferences: provided }: AppProps) {
         onShowSession={() => setToSession((times) => times + 1)}
         settingsOpen={settingsOpen}
         onSettingsOpenChange={setSettingsOpen}
+        updates={updates}
+        updatePages={updatePages}
+        onUpdatePagesChange={setUpdatePages}
       />
       <main
         ref={device}
         className="device"
-        inert={settingsOpen}
+        inert={covered}
         style={{ "--art-w": ART_SIZE.width, "--art-h": ART_SIZE.height } as React.CSSProperties}
       >
         <h1 className="sr-only">Elepé</h1>
@@ -154,7 +164,7 @@ export function App({ preferences: provided }: AppProps) {
           loggedIn={connected}
           onEjecting={setEjecting}
           coverOf={shelfStore.coverOf}
-          settingsOpen={settingsOpen}
+          settingsOpen={covered}
           connectFirst={connectFirst}
           lost={lost}
           panel={

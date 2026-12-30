@@ -23,6 +23,11 @@
   background: var(--elepe-color-mist);
 }
 
+/* The Updates row while a version is on offer. */
+.settings__toggle--new {
+  background: var(--elepe-color-mist);
+}
+
 .settings__account {
   flex: none;
 }

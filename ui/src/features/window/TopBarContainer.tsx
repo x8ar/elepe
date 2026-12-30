@@ -5,6 +5,11 @@ import type { WindowSizes } from "../../ipc/bindings/WindowSizes";
 import type { AuthStore } from "../auth/authStore";
 import { clientIdRow, type ClientIdRow, type SetupStore } from "../auth/setupStore";
 import { SETTINGS_LINE } from "../auth/setupTexts";
+import { keyFor, useKeyWord } from "../update/updateKey";
+import { pageFor, type UpdateKey, type UpdatePageName } from "../update/updatePage";
+import type { UpdateStore } from "../update/updateStore";
+import { HEADINGS } from "../update/updateTexts";
+import { UPDATE_PANEL_ID, UpdateView } from "../update/UpdateView";
 import type { PreferencesStore } from "../preferences/preferencesStore";
 import { isEscapePress } from "./escape";
 import { SettingsView, SETTINGS_PANEL_ID } from "./SettingsView";
@@ -43,6 +48,14 @@ export interface TopBarContainerProps {
    */
   settingsOpen: boolean;
   onSettingsOpenChange: (open: boolean) => void;
+  /** Where updates stand: the key left of the gear, the Updates row and the pages. */
+  updates: UpdateStore;
+  /**
+   * The pages about updates that are open, the one on show last; the ones under
+   * it are where Close goes back to. `App` owns them, as it does `settingsOpen`.
+   */
+  updatePages: readonly UpdatePageName[];
+  onUpdatePagesChange: (pages: readonly UpdatePageName[]) => void;
   /** Replaces the real window controls; tests pass fakes. */
   windowApi?: WindowControls;
   /** Replaces the real log calls; tests pass fakes. */
@@ -70,6 +83,11 @@ export interface TopBarContainerProps {
  * the panel closes on the session screen: on the connection under way, or on the
  * box to change the ID. It never plays, logs out or opens a browser.
  *
+ * A page about updates takes the place of Settings while it shows, and Settings
+ * is back when it closes, if it was opened from there. Its Close and Escape go
+ * back a page, and focus to what opened it, or to the gear when that key is
+ * gone. While the update installs nothing closes it.
+ *
  * "Open log folder" says nothing when it works. A failure shows a line until
  * the next press or until the panel closes.
  */
@@ -81,6 +99,9 @@ export function TopBarContainer({
   onShowSession,
   settingsOpen,
   onSettingsOpenChange,
+  updates,
+  updatePages,
+  onUpdatePagesChange,
   windowApi = defaultWindowApi,
   logApi = defaultLogApi,
 }: TopBarContainerProps) {
@@ -99,6 +120,45 @@ export function TopBarContainer({
   /** What the Client ID row was pressed about, when it could only say why not. */
   const [refused, setRefused] = useState<ClientIdRow | null>(null);
   const row = clientIdRow(session.kind, recordOn);
+
+  const update = useSyncExternalStore(updates.subscribe, updates.getState);
+  const pageName = update && updatePages.at(-1);
+  const page = update && pageName ? pageFor(pageName, update) : null;
+  const keyKind = keyFor(update);
+  const word = useKeyWord(keyKind, page !== null);
+  const updateButton = useRef<HTMLButtonElement>(null);
+  const updatesRow = useRef<HTMLButtonElement>(null);
+  /** Where focus goes once the last page has closed. */
+  const focusAfter = useRef<"opener" | "gear" | null>(null);
+  const openPage = (name: UpdatePageName) => {
+    onUpdatePagesChange([...updatePages, name]);
+    if (name === "news") void updates.newsSeen();
+  };
+  const closePage = (focus: "opener" | "gear" = "opener") => {
+    focusAfter.current = focus;
+    onUpdatePagesChange(updatePages.slice(0, -1));
+  };
+  useEffect(() => {
+    if (updatePages.length > 0 || focusAfter.current === null) return;
+    const key = focusAfter.current === "opener" ? updateButton.current : null;
+    focusAfter.current = null;
+    (updatesRow.current ?? key ?? settingsButton.current)?.focus();
+  }, [updatePages]);
+  const onPageKey: Record<UpdateKey, () => void> = {
+    updateNow: () => void updates.start(),
+    // The key of the bar goes with the offer, so focus does not go back to it.
+    notNow: () => {
+      closePage("gear");
+      void updates.notNow();
+    },
+    skip: () => {
+      closePage("gear");
+      void updates.skip();
+    },
+    look: () => void updates.look(),
+    news: () => openPage("news"),
+  };
+  const canClosePage = page?.close ?? true;
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -125,7 +185,7 @@ export function TopBarContainer({
   }, [settingsOpen]);
 
   useEffect(() => {
-    if (!settingsOpen) return;
+    if (!settingsOpen && updatePages.length === 0) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       // Settings is the top layer: on `window`, in the capture phase, this runs before every other Escape
@@ -133,15 +193,23 @@ export function TopBarContainer({
       event.preventDefault();
       event.stopImmediatePropagation();
       if (!isEscapePress(event)) return;
+      if (updatePages.length > 0) {
+        if (!canClosePage) return;
+        focusAfter.current = "opener";
+        onUpdatePagesChange(updatePages.slice(0, -1));
+        return;
+      }
       onSettingsOpenChange(false);
       settingsButton.current?.focus();
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [settingsOpen, onSettingsOpenChange]);
+  }, [settingsOpen, onSettingsOpenChange, updatePages, onUpdatePagesChange, canClosePage]);
 
   // A line that no longer applies goes, and does not come back by itself.
   if (refused !== null && refused !== row) setRefused(null);
+
+  const settingsShown = settingsOpen && page === null;
 
   // A control the window refuses has nothing to report to the user: the window
   // is simply still there.
@@ -151,15 +219,36 @@ export function TopBarContainer({
     <>
       <TopBarView
         pinned={pinned}
-        settingsOpen={settingsOpen}
-        settingsControls={settingsOpen ? SETTINGS_PANEL_ID : undefined}
+        settingsOpen={settingsShown}
+        settingsControls={settingsShown ? SETTINGS_PANEL_ID : undefined}
         settingsButtonRef={settingsButton}
-        onToggleSettings={() => onSettingsOpenChange(!settingsOpen)}
+        onToggleSettings={() => {
+          onUpdatePagesChange([]);
+          onSettingsOpenChange(!settingsShown);
+        }}
+        updateButtonRef={updateButton}
+        update={
+          keyKind
+            ? {
+                kind: keyKind,
+                open: page !== null,
+                controls: page ? UPDATE_PANEL_ID : undefined,
+                word: word !== null,
+                onPress: () => {
+                  onSettingsOpenChange(false);
+                  if (page) {
+                    focusAfter.current = "opener";
+                    onUpdatePagesChange([]);
+                  } else openPage(keyKind === "news" ? "news" : "notice");
+                },
+              }
+            : undefined
+        }
         onTogglePin={() => void preferences.update({ alwaysOnTop: !pinned })}
         onMinimize={() => void windowApi.minimize().catch(ignoreFailure)}
         onClose={() => void windowApi.close().catch(ignoreFailure)}
       />
-      {settingsOpen && (
+      {settingsShown && (
         <SettingsView
           accessibleFont={accessibleFont}
           crt={crt}
@@ -183,6 +272,9 @@ export function TopBarContainer({
             onShowSession();
           }}
           clientIdLine={refused === "connected" || refused === "record" ? SETTINGS_LINE[refused] : null}
+          updates={update}
+          onUpdates={() => update && openPage("updates")}
+          updatesRowRef={updatesRow}
           logFolderFailed={logFolderFailed}
           onOpenLogFolder={() => {
             const attempt = ++logAttempt.current;
@@ -197,6 +289,12 @@ export function TopBarContainer({
           }}
         />
       )}
+      {page && pageName && (
+        <UpdateView key={pageName} page={page} onKey={(key) => onPageKey[key]()} onClose={() => closePage()} />
+      )}
+      <p role="status" className="sr-only">
+        {word && (word === "news" ? HEADINGS.news : HEADINGS.offer)}
+      </p>
     </>
   );
 }

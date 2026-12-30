@@ -59,7 +59,7 @@ Streaming made music endless and disposable. Elepé puts some friction back, the
 - **Songs you hid in Spotify stay off the record**, and so do songs that cannot be played.
 - A small, frameless **retro window** drawn in pixel art, at **2x, 3x or 4x**, with an optional always-on-top toggle. The pixel art is always shown at a whole multiple, so it stays sharp at any Windows scaling.
 - **Accessible by design:** full keyboard control, an accessible font, and no animations when Windows asks for reduced motion. The CRT effect is on by default and can be turned off.
-- **Settings** for the font, the CRT effect, the window size, your Spotify account and your Client ID.
+- **Settings** for the font, the CRT effect, the window size, your Spotify account, your Client ID and updates.
 - **Gentle on Spotify's limits:** refreshing the shelf takes about one request for every 50 albums, and if the limit runs out it waits as long as Spotify asks while your saved shelf stays usable.
 
 <p align="center">

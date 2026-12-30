@@ -15,6 +15,7 @@ function setup(over: Partial<SettingsViewProps> = {}) {
     onClose: vi.fn(),
     onOpenLogFolder: vi.fn(),
     onClientId: vi.fn(),
+    onUpdates: vi.fn(),
   };
   const props: SettingsViewProps = {
     accessibleFont: false,
@@ -24,6 +25,7 @@ function setup(over: Partial<SettingsViewProps> = {}) {
     session: { account: "Fixture Listener" },
     logFolderFailed: false,
     clientIdLine: null,
+    updates: { installed: "1.1.0", offered: null },
     ...handlers,
     ...over,
   };
@@ -264,13 +266,13 @@ describe("SettingsView", () => {
     expect(sizeStatus()).toHaveTextContent("Window size 2x");
   });
 
-  it("the tab order is the heading, Accessible font, CRT effect, Window size, Log out, Spotify Client ID, Open log folder, Close", async () => {
+  it("the tab order is the heading, Accessible font, CRT effect, Window size, Log out, Spotify Client ID, Updates, Open log folder, Close", async () => {
     const user = userEvent.setup();
     setup();
     expect(screen.getByRole("heading", { name: "Settings" })).toHaveFocus();
 
     const order: (string | null)[] = [];
-    for (let step = 0; step < 7; step += 1) {
+    for (let step = 0; step < 8; step += 1) {
       await user.tab();
       order.push(document.activeElement?.textContent ?? null);
     }
@@ -281,6 +283,7 @@ describe("SettingsView", () => {
       "Window size 3x",
       "Log out",
       "Spotify Client ID",
+      "Updates 1.1.0",
       "Open log folder",
       "Close",
     ]);
@@ -423,7 +426,9 @@ describe("SettingsView Spotify Client ID row", () => {
     const before = screen.getByRole("button", { name: above });
     expect(before.compareDocumentPosition(clientIdKey()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(clientIdKey().nextElementSibling).toBe(clientIdLine());
-    expect(clientIdLine().nextElementSibling).toBe(logKey());
+    const updates = screen.getByRole("button", { name: "Updates 1.1.0" });
+    expect(clientIdLine().nextElementSibling).toBe(updates);
+    expect(updates.nextElementSibling).toBe(logKey());
     expect(clientIdLine()).toBeEmptyDOMElement();
   });
 
