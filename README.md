@@ -81,7 +81,7 @@ flowchart LR
 - **Tauri v2** desktop shell with a **Rust** core and a **React + TypeScript** UI.
 - **Hexagonal architecture.** The vinyl rules (side packing, the turntable state machine) live in `elepe-core`, a pure crate with no I/O. Spotify, SQLite and the UI are adapters behind ports, so each one can be tested or replaced on its own.
 - **Secure sign-in.** OAuth 2.0 with PKCE on a loopback redirect. The refresh token lives in the operating system's credential store, never on disk.
-- **Spec-driven development.** Every change is proposed, specified and designed before it is implemented. See [`openspec/`](openspec/).
+- **Written down before it is built.** Version 1.0 and the groundwork of 1.1 were proposed, specified and designed in [`openspec/`](openspec/). Since then, each large change keeps its requirements, tasks and log in one document in `odd/tasks/`.
 - **Tested at every layer:** `cargo test` and `proptest` for the domain, contract fixtures for the Spotify adapter, and Vitest for the UI.
 
 ## Getting started

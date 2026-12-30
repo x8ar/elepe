@@ -6,11 +6,11 @@
 
 <!-- The problem or requirement behind it. -->
 
-## OpenSpec
+## Task document
 
-<!-- Link the change and the specs this implements, e.g. openspec/changes/surco-v1-foundation/specs/side-packing/spec.md -->
+<!-- Large changes only: link odd/tasks/<feature>.md and name the specs (S1, S2...) and tasks this covers. Delete this section otherwise. -->
 
-- Change:
+- Document:
 - Specs:
 - Tasks:
 
