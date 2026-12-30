@@ -4,10 +4,11 @@ Desktop record player for Spotify: whole albums, one side at a time. Tauri v2, R
 
 ## Workflow
 
-Use SDD with OpenSpec for every feature or behavior change. Do not use ODD or create `odd/` files in this repo.
+Use ODD (Organic Driven Development). `openspec/` is frozen since 2026-12-28: read it for past behavior and decisions, never add to it or update it.
 
-- Resume open work with `/gentle-sdd-continue`. The active change lives in `openspec/changes/`; read its `tasks.md` and `apply-progress.md` before touching code.
-- Project rules and test commands for each phase are in `openspec/config.yaml`.
+- A large change has one document, `odd/tasks/<feature>.md`, with its specs, tasks and log. Read it before touching code, keep it current, and commit it with the work. Small changes need none.
+- What is left of 1.1 is in section 7 of `openspec/changes/first-installer/exploration.md`.
+- A pull request stays under 800 authored lines, without counting `odd/`, `Cargo.lock`, generated files and licence texts. Ask before passing it.
 - Strict TDD: write the failing test first. Tests ship in the same commit as the code.
 - Typos, docs and mechanical fixes that do not change behavior can go direct.
 - Tasks marked USER, live checks and art approvals belong to the maintainer. Stop and ask; never tick them yourself.
