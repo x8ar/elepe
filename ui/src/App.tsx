@@ -122,7 +122,7 @@ export function App({ preferences: provided }: AppProps) {
     setWasOnPlatter(onPlatter);
     if (onPlatter) setShowHistory(false);
   }
-  // Counts the deletions of everything. The history starts again with each, so none of it stays in memory.
+  // Counts the deletions of everything, the failed ones too. The history is read again after each.
   const [deletions, setDeletions] = useState(0);
   const historyKey = useRef<HTMLButtonElement>(null);
   const backKey = useRef<HTMLButtonElement>(null);
@@ -153,7 +153,7 @@ export function App({ preferences: provided }: AppProps) {
         updates={updates}
         updatePages={updatePages}
         onUpdatePagesChange={setUpdatePages}
-        onDeleted={() => setDeletions((times) => times + 1)}
+        onDeletionEnd={() => setDeletions((times) => times + 1)}
       />
       <main
         ref={device}

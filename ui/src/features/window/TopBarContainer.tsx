@@ -57,8 +57,8 @@ export interface TopBarContainerProps {
    */
   updatePages: readonly UpdatePageName[];
   onUpdatePagesChange: (pages: readonly UpdatePageName[]) => void;
-  /** Everything about the listener was deleted, so what the screen has read of it is to be forgotten. */
-  onDeleted?: () => void;
+  /** A deletion of everything ended, also with a failure that may have deleted a part: what was read is out of date. */
+  onDeletionEnd?: () => void;
   /** Replaces the real window controls; tests pass fakes. */
   windowApi?: WindowControls;
   /** Replaces the real log calls; tests pass fakes. */
@@ -116,7 +116,7 @@ export function TopBarContainer({
   updates,
   updatePages,
   onUpdatePagesChange,
-  onDeleted,
+  onDeletionEnd,
   windowApi = defaultWindowApi,
   logApi = defaultLogApi,
 }: TopBarContainerProps) {
@@ -200,14 +200,16 @@ export function TopBarContainer({
     backFromLogOut.current = false;
     logOutRow.current?.focus();
   }, [logOut]);
-  if (logOut !== null && !deleting && (!settingsOpen || session.kind !== "connected")) setLogOut(null);
+  // A failed deletion is told, and can be tried again, also when the session has ended meanwhile.
+  const sessionNeeded = logOut !== "failed" && session.kind !== "connected";
+  if (logOut !== null && !deleting && (!settingsOpen || sessionNeeded)) setLogOut(null);
   const deleteEverything = async () => {
     setDeleting(true);
     const deleted = await auth.deleteEverything();
     setDeleting(false);
-    if (!deleted) return setLogOut("failed");
-    onSettingsOpenChange(false);
-    onDeleted?.();
+    onDeletionEnd?.();
+    if (deleted) onSettingsOpenChange(false);
+    else setLogOut("failed");
   };
   const canClosePage = (page?.close ?? true) && !deleting;
 

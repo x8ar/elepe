@@ -164,6 +164,53 @@ describe("logging out", () => {
     expect(commands).not.toContain("auth_delete_everything");
   });
 
+  it("a double click on Delete everything only asks", async () => {
+    const commands = backend();
+    await openPage();
+
+    await userEvent.dblClick(screen.getByRole("button", { name: "Delete everything" }));
+
+    expect(heading("Delete everything?")).not.toBeNull();
+    expect(commands).not.toContain("auth_delete_everything");
+  });
+
+  it("a double click on Cancel does not log out", async () => {
+    const commands = backend();
+    await openPage();
+    await press("Delete everything");
+
+    await userEvent.dblClick(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(heading("Log out")).not.toBeNull();
+    expect(commands).not.toContain("auth_logout");
+  });
+
+  it("a failure is told, and can be tried again, also when Spotify ends the login meanwhile", async () => {
+    let fail = () => {};
+    const commands = backend(() => new Promise<void>((_, refuse) => (fail = () => refuse(new Error("held")))));
+    await openPage();
+    await press("Delete everything");
+    await press("Yes, delete");
+
+    await act(() => emit("auth://changed", { ...out, ended: true }));
+    await act(async () => fail());
+
+    expect(await screen.findByText("Not everything was deleted. Try again.")).toBeVisible();
+    await press("Try again");
+    expect(commands.filter((command) => command === "auth_delete_everything")).toHaveLength(2);
+  });
+
+  it("a failure reads the history again, because a part of it may be gone", async () => {
+    const commands = backend(() => Promise.reject(new Error("held")));
+    await openPage();
+    const reads = () => commands.filter((command) => command === "history_recent").length;
+    const before = reads();
+    await press("Delete everything");
+    await press("Yes, delete");
+
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+  });
+
   it("a login that Spotify ends closes the page and deletes nothing", async () => {
     const commands = backend();
     await openPage();

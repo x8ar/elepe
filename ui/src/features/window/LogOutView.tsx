@@ -33,7 +33,7 @@ export interface LogOutViewProps {
  * of Settings, as the pages about updates are: one sentence and two keys, the
  * lit one being the one that loses nothing. Presentational. Nothing scrolls.
  * Focus lands on the heading of each page, never on a key, so Enter pressed
- * twice does not delete.
+ * twice does not delete, and neither does a double click.
  */
 export function LogOutView({ page, deleting, onKeep, onDelete, onConfirm, onCancel, onClose }: LogOutViewProps) {
   const title = useRef<HTMLHeadingElement>(null);
@@ -43,7 +43,8 @@ export function LogOutView({ page, deleting, onKeep, onDelete, onConfirm, onCanc
     <PixelButton
       className={lit ? "update__lit" : undefined}
       aria-disabled={deleting || undefined}
-      onClick={deleting ? undefined : press}
+      // The page changes under the pointer, so the second click of a double one would answer what nobody has read.
+      onClick={deleting ? undefined : (event) => event.detail <= 1 && press()}
     >
       {label}
     </PixelButton>
