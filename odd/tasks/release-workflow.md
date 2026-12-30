@@ -20,10 +20,11 @@ Assumptions (mine, not asked for word by word):
 ## Tasks
 
 - [x] **T1** (S1, S3, S4) The script: checks of the tag, notes, signature and `latest.json`. Inline.
-- [ ] **T2** (S1 to S5, S7) The workflow and the documentation. Inline.
-- [ ] **T3** (S2 to S5) The workflow run for real in the scratch repository, two versions. Inline.
+- [x] **T2** (S1 to S5, S7) The workflow and the documentation. Inline.
+- [x] **T3** (S2 to S5) The workflow run for real in the scratch repository, two versions. Inline.
 - [x] **T4** An independent verifier over T1 and T2 (high risk, items 2 and 5).
-- [ ] **T5** USER (S6): the rehearsal by hand.
+- [x] **T5** USER (S6): the update by hand, on a clean Windows. Approved on 2026-12-29.
+- [ ] **T7** (S6) The rest of "Still to prove by hand": a launch that an antivirus or Smart App Control blocks, a full disk, closing right after the yes. And a change of the signing key.
 - [ ] **T6** USER (S7): the environment, the secrets and immutable releases in `x8ar/elepe`.
 
 ## Log
@@ -36,3 +37,8 @@ Assumptions (mine, not asked for word by word):
 - 2026-12-29, T4: the verifier found S1 and S7 not met, and S2 to S5 met by reading. Fixed: CI in `main` could pass with the shell and Windows jobs skipped, so they always run there; the script did not compare the id of the key, as the updater does; the version of the built file was not checked; artifacts lasted 7 days, now 30; the guide did not say what to do with a half-made draft, nor that approving gives the key to the workflow of that tag. The first and the half-made draft were not reproduced: they come from reading the workflow and the source of `gh`.
 - 2026-12-29: the CI of #245 failed on two guards of `config_tests.rs`, "no workflow reads a secret" and "the workflows upload and publish nothing". They stay for every other workflow. For `release.yml` they now fix what it may do: the two secrets in the `sign` job only, a tag as its one start, and a draft. Both were seen to fail with the key in the build and with no `--draft`.
 - 2026-12-29, T3: `v1.1.0` in the scratch repository went from tag to draft in 7 minutes, with its checks passed, the key masked in the log and the ASCII address in `latest.json`. Published there, the address of the settings answers and the installer downloads whole. That run is of the workflow before the fixes of T4.
+- 2026-12-29, T2 and T3 closed: every check of #245 passed. The fixed workflow took `v1.2.0` from tag to a draft marked as a pre-release. In the scratch repository, T5 has `v1.1.0` to install and `v1.2.0` to be offered.
+- 2026-12-29, scratch repository: with `v1.2.0` published as a pre-release, the address of the updates went on offering 1.1.0. Set as latest, it still said 1.1.0 five seconds later and 1.2.0 at the next look, within two minutes.
+- 2026-12-29, T5, the maintainer, in Windows Sandbox (10.0.26100): "Sí, hice todo y la verdad es que todo aprobado, no me dio error. Lo único que no pude hacer es hacerlo de que no me deje instalar mientras el lado sonaba porque no tenía abierto Spotify ahí y no me dejaba darle play. [...] Entonces démoslo por aprobado todo, pero de ahí el resto funciona."
+- T5, what was recorded there: the installer was the published file, by its hash. The first screen was ready 6 s after the start, of the 20 s allowed. The update was offered 10 s later. After the yes, 1.1.0 ended at 05:25:43 and 1.2.0 started at 05:25:45 by itself; its own look said it was up to date.
+- Not seen on a real copy: the refusal while a side plays, since the Sandbox had no Spotify device. Only the automatic tests cover it. For the same reason, "nothing plays" after the update was seen with no device to play on.

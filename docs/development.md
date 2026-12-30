@@ -253,10 +253,11 @@ If the final release turns out not to carry it, the approved fallback is to ship
 
 ### Still to prove by hand
 
-No test starts an installer. Before 1.1.0 ships:
+No test starts a real update. On 2026-12-29 one was done by hand from `x8ar/elepe-rehearsal`, on a clean Windows: 1.1.0 updated to 1.2.0 with a real download and opened again by itself, and the first screen was ready in 6 of the 20 seconds. Before 1.1.0 ships:
 
-- **Step 8, a rehearsal with real downloads:** one version updates to the next; Elepé reopens with `/R` and nothing plays; the signature of the release matches the public key; an antivirus or Smart App Control that blocks the launch leaves Elepé usable; a full disk; a clean machine.
-- **Also in the rehearsal:** the first run after installing, to see that the screen is ready well within the 20 seconds; and closing Elepé right after the yes, on a slow disk if there is one.
+- **When something goes wrong:** an antivirus or Smart App Control that blocks the launch leaves Elepé usable; a full disk; closing Elepé right after the yes, on a slow disk if there is one.
+- **While a side plays:** the update is refused. The tests cover it, and nobody has seen it on a release copy with Spotify playing. After an update there, nothing plays.
+- **The signing key:** a change of key through a transition release.
 - **Step 9, the privacy page:** it must say that each look shows GitHub the listener's IP address.
 
 ## Making a release
