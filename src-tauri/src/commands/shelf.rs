@@ -17,6 +17,7 @@ use super::error::{ErrorCode, IpcError};
 use super::turntable::TurntableService;
 use crate::album_check::AlbumCheck;
 use crate::auth_backend::AuthBackend;
+use crate::store_gate::StoreGate;
 
 /// A sleeve on the shelf. Carries no URI or provider detail beyond what the
 /// view shows.
@@ -157,6 +158,8 @@ pub struct ShelfService {
     synced: AtomicBool,
     /// One sync at a time; a second caller waits instead of duplicating work.
     syncing: Mutex<()>,
+    /// Kept for a whole sync.
+    gate: StoreGate,
 }
 
 impl ShelfService {
@@ -172,7 +175,20 @@ impl ShelfService {
             repo,
             synced: AtomicBool::new(false),
             syncing: Mutex::new(()),
+            gate: StoreGate::default(),
         }
+    }
+
+    /// Stores inside `gate`, which a deletion closes.
+    #[must_use]
+    pub fn behind(mut self, gate: StoreGate) -> Self {
+        self.gate = gate;
+        self
+    }
+
+    /// The stored shelf is gone, so nothing confirms it any more.
+    pub(crate) fn forget(&self) {
+        self.synced.store(false, Ordering::SeqCst);
     }
 
     /// Checks the session without failing an offline start: when only the
@@ -238,6 +254,7 @@ impl ShelfService {
     /// problem. A lost session, a storage failure and a start without network
     /// are errors: there is no shelf to show for them.
     pub async fn sync(&self) -> Result<ShelfSnapshot, IpcError> {
+        let _storing = self.gate.storing().await;
         match self.session().await? {
             Session::Absent => return Ok(ShelfSnapshot::LoggedOut),
             Session::Unknown => {

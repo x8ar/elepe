@@ -13,6 +13,7 @@ const COMMANDS: &[&str] = &[
     "auth_login",
     "auth_login_cancel",
     "auth_logout",
+    "auth_delete_everything",
     "spotify_dashboard_open",
     "spotify_album_open",
     "release_notes_open",

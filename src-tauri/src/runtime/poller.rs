@@ -11,6 +11,7 @@ use tokio::time::sleep;
 use tracing::{debug, warn};
 
 use crate::auth_backend::AuthBackend;
+use crate::store_gate::StoreGate;
 
 /// How long to wait after a successful poll. Spotify keeps the last 50
 /// plays, which is far more than anyone plays an album in 15 minutes.
@@ -33,6 +34,8 @@ pub struct Poller {
     auth: Arc<dyn AuthBackend>,
     plays: Arc<dyn RecentPlaysPort>,
     log: Arc<dyn PlayLog>,
+    /// Kept for a whole poll.
+    gate: StoreGate,
 }
 
 impl Poller {
@@ -42,7 +45,19 @@ impl Poller {
         plays: Arc<dyn RecentPlaysPort>,
         log: Arc<dyn PlayLog>,
     ) -> Self {
-        Self { auth, plays, log }
+        Self {
+            auth,
+            plays,
+            log,
+            gate: StoreGate::default(),
+        }
+    }
+
+    /// Stores inside `gate`, which a deletion closes.
+    #[must_use]
+    pub fn behind(mut self, gate: StoreGate) -> Self {
+        self.gate = gate;
+        self
     }
 
     /// Polls now, then again after each wait, for as long as the app runs. A
@@ -65,6 +80,7 @@ impl Poller {
         if !self.auth.client_id_configured() {
             return LOGGED_OUT_RECHECK;
         }
+        let _storing = self.gate.storing().await;
         match self.auth.status().await {
             Ok(SessionStatus::LoggedIn) => {}
             Ok(SessionStatus::LoggedOut) => return LOGGED_OUT_RECHECK,

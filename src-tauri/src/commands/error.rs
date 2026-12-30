@@ -146,6 +146,15 @@ impl IpcError {
         )
     }
 
+    /// Some of the listener's data may still be here.
+    pub(crate) fn not_deleted() -> Self {
+        Self::new(
+            ErrorCode::Storage,
+            "Not everything was deleted. Try again.",
+            true,
+        )
+    }
+
     /// The log folder could not be shown.
     pub(crate) fn log_folder_not_opened() -> Self {
         Self::new(ErrorCode::Unexpected, "Log folder did not open.", true)

@@ -13,6 +13,7 @@
     "allow-auth-login",
     "allow-auth-login-cancel",
     "allow-auth-logout",
+    "allow-auth-delete-everything",
     "allow-spotify-dashboard-open",
     "allow-spotify-album-open",
     "allow-release-notes-open",
