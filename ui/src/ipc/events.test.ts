@@ -92,6 +92,7 @@ describe("onUpdateState", () => {
       received: 10,
       total: null,
       problem: null,
+      news: false,
     };
 
     await emit("update://state", downloading);

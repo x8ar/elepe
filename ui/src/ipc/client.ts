@@ -116,6 +116,8 @@ export const updateApi = {
   start: (version: string) => call<UpdateAnswer>("update_start", { version }),
   notNow: (version: string) => call<UpdateSnapshot>("update_not_now", { version }),
   skip: (version: string) => call<UpdateSnapshot>("update_skip", { version }),
+  /** The listener opened the news of this version. */
+  newsSeen: () => call<UpdateSnapshot>("update_news_seen"),
 };
 
 /** The display preferences. The backend owns the file and applies always-on-top itself. */

@@ -222,7 +222,7 @@ A release copy can update itself. Nothing on the screen shows it yet, so for now
 - **What is sent:** a plain request. GitHub sees the listener's IP address and the time, as with any request, and a user agent that names the updater library. Nothing about the listener or the copy goes with it.
 - **What is run:** nothing without a yes. The whole file must pass the signature check, and the signature must carry the offered version.
 - **A development copy** never looks. It has no source of updates, no timer and no updater plugin, so `pnpm tauri dev` and the tests cannot reach the address.
-- **What is kept:** `update.json` in the folder of the copy, with the time of the last look and the skipped version.
+- **What is kept:** `update.json` in the folder of the copy, with the time of the last look, the skipped version, and the version whose news were seen. A first install writes its own version there, so that only an update has news to tell.
 
 The settings are in `plugins.updater` of `src-tauri/tauri.conf.json`. `src-tauri/src/config_tests.rs` fails when anything in that section differs, because installed copies can never be told another address or key.
 

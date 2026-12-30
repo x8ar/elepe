@@ -74,7 +74,7 @@ fn invoke(webview: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> T
 }
 
 #[test]
-fn the_five_requests_answer_through_the_bridge() -> TestResult {
+fn the_six_requests_answer_through_the_bridge() -> TestResult {
     let dir = tempfile::tempdir()?;
     let source = Arc::new(FakeUpdateSource::default());
     let offered = parse_version("1.2.0").map_err(|_| "a version")?;
@@ -103,7 +103,8 @@ fn the_five_requests_answer_through_the_bridge() -> TestResult {
             update::update_check,
             update::update_start,
             update::update_not_now,
-            update::update_skip
+            update::update_skip,
+            update::update_news_seen
         ])
         .build(mock_context(noop_assets()))?;
     let webview = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default()).build()?;
@@ -118,6 +119,10 @@ fn the_five_requests_answer_through_the_bridge() -> TestResult {
     assert_eq!(
         invoke(&webview, "update_state", json!({}))?["phase"],
         "idle"
+    );
+    assert_eq!(
+        invoke(&webview, "update_news_seen", json!({}))?["news"],
+        false
     );
     assert_eq!(
         invoke(&webview, "update_check", json!({}))?["offered"],

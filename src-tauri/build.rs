@@ -40,6 +40,7 @@ const COMMANDS: &[&str] = &[
     "update_start",
     "update_not_now",
     "update_skip",
+    "update_news_seen",
 ];
 
 fn windows_msvc() -> bool {

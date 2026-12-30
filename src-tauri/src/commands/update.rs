@@ -1,5 +1,5 @@
-//! `update_state`, `update_check`, `update_start`, `update_not_now` and
-//! `update_skip`: what the screen can ask about updates.
+//! `update_state`, `update_check`, `update_start`, `update_not_now`,
+//! `update_skip` and `update_news_seen`: what the screen can ask about updates.
 //!
 //! A choice takes only a version, as text, and the version is only compared
 //! with the offer: no address, file or signature can come from the screen,
@@ -94,6 +94,8 @@ pub struct UpdateSnapshot {
     pub total: Option<u64>,
     /// What went wrong last, if the listener is to be told.
     pub problem: Option<UpdateProblem>,
+    /// This copy was updated, and its news were not seen yet.
+    pub news: bool,
 }
 
 /// The answer to a yes.
@@ -151,6 +153,7 @@ fn snapshot_from(snapshot: &Snapshot) -> UpdateSnapshot {
         received: snapshot.received,
         total: snapshot.total,
         problem: snapshot.problem.map(problem_of),
+        news: snapshot.news,
     }
 }
 
@@ -262,6 +265,13 @@ pub fn update_not_now(service: State<'_, UpdateService>, version: String) -> Upd
 #[tauri::command]
 pub fn update_skip(service: State<'_, UpdateService>, version: String) -> UpdateSnapshot {
     skip(&service, &version)
+}
+
+/// Command: the listener opened the news of this version.
+#[allow(clippy::needless_pass_by_value)]
+#[tauri::command]
+pub fn update_news_seen(service: State<'_, UpdateService>) -> UpdateSnapshot {
+    snapshot_from(&service.news_seen())
 }
 
 #[cfg(test)]

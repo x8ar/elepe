@@ -46,23 +46,29 @@ fn a_missing_file_remembers_nothing_and_writes_no_line() {
 }
 
 #[test]
-fn both_values_are_saved_under_their_keys_and_come_back() {
+fn the_values_are_saved_under_their_keys_and_come_back() {
     Log::listen();
     let dir = tempfile::tempdir().unwrap();
     let file = UpdateFile::in_dir(dir.path());
 
     file.save_last_check(AT);
     file.save_skipped(&version("1.2.0"));
+    file.save_news_seen(&version("1.1.0"));
 
     assert_eq!(
         json_of(&dir, FILE_NAME),
-        json!({ "lastCheck": 1_766_620_800_000_i64, "skippedVersion": "1.2.0" })
+        json!({
+            "lastCheck": 1_766_620_800_000_i64,
+            "skippedVersion": "1.2.0",
+            "newsSeen": "1.1.0",
+        })
     );
     assert_eq!(
         loaded(&dir),
         Remembered {
             last_check: Some(AT),
             skipped: Some(version("1.2.0")),
+            news_seen: Some(version("1.1.0")),
         }
     );
     assert_eq!(Log::lines(), [""; 0]);

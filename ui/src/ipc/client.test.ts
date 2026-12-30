@@ -69,15 +69,17 @@ describe("screenApi", () => {
 });
 
 describe("updateApi", () => {
-  it("asks for the state and for a look without arguments", async () => {
+  it("asks for the state and for a look, and tells that the news were seen, without arguments", async () => {
     const sent = backend(() => null);
 
     await updateApi.state();
     await updateApi.check();
+    await updateApi.newsSeen();
 
     expect(sent).toEqual([
       { command: "update_state", payload: {} },
       { command: "update_check", payload: {} },
+      { command: "update_news_seen", payload: {} },
     ]);
   });
 

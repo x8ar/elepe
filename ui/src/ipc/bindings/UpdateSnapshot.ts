@@ -31,4 +31,8 @@ total: number | null,
 /**
  * What went wrong last, if the listener is to be told.
  */
-problem: UpdateProblem | null, };
+problem: UpdateProblem | null, 
+/**
+ * This copy was updated, and its news were not seen yet.
+ */
+news: boolean, };
