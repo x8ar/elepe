@@ -33,7 +33,7 @@ Known and accepted by the maintainer or still open:
   - [x] a. The deletion in the store.
   - [x] b. The command, and the gate that holds back what is being stored.
   - [x] c. The page.
-  - [ ] d. An independent verifier over the three.
+  - [x] d. An independent verifier over the three.
   - [ ] e. USER: live look on the development copy, and a deletion there.
 - [ ] **T6** (S7) Read the clauses of the Terms word for word against the MIT licence, then the texts.
 
@@ -51,6 +51,8 @@ Known and accepted by the maintainer or still open:
 - 2026-12-30, T4, maintainer, on two drawings of the first page: "Me gusta la A, vamos con esa": one sentence, then the two keys. Pictures in `C:/Users/Arnia/elepe-aside/log-out-prototypes/`. Proposed with them and not objected to: the Client ID and the display preferences are kept by "Delete everything".
 - 2026-12-30, T5 written. The tests of the store and of the page were seen failing first; those of the command were seen failing by taking away, one by one, the gate, the eject and the wait for the history.
 - 2026-12-30, T5, verifier, first round: one blocker, a double click on "Delete everything" skipped the question and deleted, because "Yes, delete" comes under the pointer. The second click of a double one does nothing now. Also fixed from its advisories: an album check that ended late is forgotten, a failure is told also when the login ends meanwhile, and the history is read again after a failure. No deadlock found.
+- 2026-12-30, T5, second round: pass. Left for T5e: a double click in the real web view, and whether the covers go. Known and small: when only the covers fail, a late album check is not forgotten until the next try works.
+- Paused here by the maintainer. All of T5 is in local commits on `feat/log-out-page`, not pushed. Next is T5e, and then the three pull requests: `crates` with `odd`, `src-tauri` with `docs`, and `ui`.
 - Known: Tauri does not say whether the web view really forgot the covers, so T5e looks at it. After a new login Spotify's last 50 plays are read again, so a part of the history comes back.
 - Known: with the login ended by Spotify, the page cannot be reached until the listener connects again.
 - Known: at 1x, only used on a screen that fits nothing larger, the row on the back of the sleeve is wider than the card when the tracks are paged.
