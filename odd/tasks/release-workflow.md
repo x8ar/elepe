@@ -24,7 +24,8 @@ Assumptions (mine, not asked for word by word):
 - [x] **T3** (S2 to S5) The workflow run for real in the scratch repository, two versions. Inline.
 - [x] **T4** An independent verifier over T1 and T2 (high risk, items 2 and 5).
 - [x] **T5** USER (S6): the update by hand, on a clean Windows. Approved on 2026-12-29.
-- [ ] **T7** (S6) The rest of "Still to prove by hand": a launch that an antivirus or Smart App Control blocks, a full disk, closing right after the yes. And a change of the signing key.
+- [ ] **T7** (S6) The rest of "Still to prove by hand": a launch that an antivirus or Smart App Control blocks, a full disk, closing right after the yes.
+- [x] **T8** A change of the signing key, with installed copies. Done on 2026-12-29.
 - [ ] **T6** USER (S7): the environment, the secrets and immutable releases in `x8ar/elepe`.
 
 ## Log
@@ -44,3 +45,4 @@ Assumptions (mine, not asked for word by word):
 - Not seen on a real copy: the refusal while a side plays, since the Sandbox had no Spotify device. Only the automatic tests cover it. For the same reason, "nothing plays" after the update was seen with no device to play on.
 - 2026-12-29, T7, change of key, the maintainer: "Va". Found while planning it: with one address, a copy that misses the transition release refuses every later one. So the transition release also moves to `latest-2.json`, and `latest.json` stays on it for good. Nothing is needed in 1.1.0 for that.
 - In the scratch repository, `v1.3.0` is the bridge and `v1.4.0` is signed with the new key only. With the published files: a 1.1.0 is offered 1.3.0 and its key accepts it; its key refuses 1.4.0; a 1.3.0 is offered 1.4.0 and accepts it. Checked with the script, not yet with installed copies.
+- 2026-12-29, T8, the maintainer, after doing it in Windows Sandbox: "Listo." Recorded there: 1.1.0 updated to 1.3.0 (05:54:58) and 1.3.0 to 1.4.0 (05:55:22), each open again by itself in about 2 s, no error in the log, and 1.4.0 said it was up to date.

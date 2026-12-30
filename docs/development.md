@@ -245,7 +245,7 @@ It needs the old key: if that one is lost, no installed copy can be reached. A c
 1. **The bridge** has the new public key and a new address (`latest-2.json`) in `plugins.updater`, and is signed with the **old** key. It carries `latest.json` and `latest-2.json`, both of the bridge.
 2. **Every release after it, forever,** is signed with the new key and has its own `latest-2.json`. Its `latest.json` is a copy of the one of the bridge, so an old copy goes through the bridge first.
 
-The script takes one key and writes one address today, so both steps need a change in `ui/scripts/release/cli.mjs` and in the files of the draft. The tags `v1.3.0` and `v1.4.0` of `x8ar/elepe-rehearsal` have it done. The bridge, and its files, can never be deleted.
+The script takes one key and writes one address today, so both steps need a change in `ui/scripts/release/cli.mjs` and in the files of the draft. The tags `v1.3.0` and `v1.4.0` of `x8ar/elepe-rehearsal` have it done, and an installed 1.1.0 went through both. The bridge, and its files, can never be deleted.
 
 ### Signed versions
 
@@ -266,7 +266,6 @@ No test starts a real update. On 2026-12-29 one was done by hand from `x8ar/elep
 
 - **When something goes wrong:** an antivirus or Smart App Control that blocks the launch leaves Elepé usable; a full disk; closing Elepé right after the yes, on a slow disk if there is one.
 - **While a side plays:** the update is refused. The tests cover it, and nobody has seen it on a release copy with Spotify playing. After an update there, nothing plays.
-- **The signing key:** a change of key through a transition release.
 - **Step 9, the privacy page:** it must say that each look shows GitHub the listener's IP address.
 
 ## Making a release
