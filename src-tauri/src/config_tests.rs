@@ -127,6 +127,7 @@ fn the_webview_may_call_exactly_the_app_commands_besides_window_controls() {
             "allow-turntable-load",
             "allow-turntable-state",
             "allow-update-check",
+            "allow-update-news-seen",
             "allow-update-not-now",
             "allow-update-skip",
             "allow-update-start",

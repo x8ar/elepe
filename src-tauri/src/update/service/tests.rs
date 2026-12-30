@@ -19,6 +19,7 @@ use crate::update::file::FILE_NAME;
 use crate::update::install::{Source, idle_listening};
 
 mod install;
+mod news;
 
 const START: i64 = 1_766_620_800_000;
 const HOUR: Duration = Duration::from_hours(1);
@@ -263,7 +264,10 @@ async fn the_time_of_a_look_is_written_when_it_starts() {
 
     assert_eq!(copy.source.waiting(), 1);
     assert_eq!(service.snapshot().phase, Some(Phase::Looking));
-    assert_eq!(copy.file(), json!({ "lastCheck": START }));
+    assert_eq!(
+        copy.file(),
+        json!({ "lastCheck": START, "newsSeen": "1.1.0" })
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -277,7 +281,10 @@ async fn a_failed_look_counts_as_a_look_and_is_not_made_again_until_it_is_due() 
     assert_eq!(copy.looks(), 1);
     assert_eq!(service.snapshot().phase, Some(Phase::Idle));
     assert_eq!(service.snapshot().problem, None);
-    assert_eq!(copy.file(), json!({ "lastCheck": START }));
+    assert_eq!(
+        copy.file(),
+        json!({ "lastCheck": START, "newsSeen": "1.1.0" })
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -333,7 +340,10 @@ async fn not_now_is_never_written_and_the_offer_returns_with_the_next_run() {
     let snapshot = service.not_now(&version("1.2.0"));
 
     assert_eq!(offered(&snapshot), None);
-    assert_eq!(copy.file(), json!({ "lastCheck": START }));
+    assert_eq!(
+        copy.file(),
+        json!({ "lastCheck": START, "newsSeen": "1.1.0" })
+    );
     copy.pass(DAY + MINUTE).await;
     assert_eq!(copy.looks(), 2);
     assert_eq!(offered(&service.snapshot()), None);

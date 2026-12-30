@@ -1,12 +1,12 @@
-//! What is remembered of updates: the time of the last look and the skipped
-//! version.
+//! What is remembered of updates: the time of the last look, the skipped
+//! version and the version whose news were seen.
 //!
 //! They live in `update.json` in the listener's folder, next to the database
 //! (see [`crate::identity::data_dir`]), and not in it: a schema that cannot be
 //! updated must not take the updater with it. The file follows the rules of
 //! every small file of that folder (see `json_file.rs`). Each value is read on
-//! its own: one that is not understood counts as absent and the other still
-//! holds. Nothing here stops the app, and no line holds anything of the file.
+//! its own: one that is not understood counts as absent and the others still
+//! hold. Nothing here stops the app, and no line holds anything of the file.
 
 use std::io;
 use std::path::Path;
@@ -30,6 +30,9 @@ const LAST_CHECK: &str = "lastCheck";
 /// The key of the skipped version.
 const SKIPPED_VERSION: &str = "skippedVersion";
 
+/// The key of the version whose news were seen.
+const NEWS_SEEN: &str = "newsSeen";
+
 /// What the file says.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Remembered {
@@ -37,6 +40,8 @@ pub struct Remembered {
     pub last_check: Option<UtcMillis>,
     /// The version the listener never wants to be told about.
     pub skipped: Option<Version>,
+    /// The version whose news were seen, or the first one of this folder.
+    pub news_seen: Option<Version>,
 }
 
 /// The update file.
@@ -70,9 +75,8 @@ impl UpdateFile {
         };
         Remembered {
             last_check: value(&held, LAST_CHECK, |value| value.as_i64().map(UtcMillis)),
-            skipped: value(&held, SKIPPED_VERSION, |value| {
-                parse_version(value.as_str()?).ok()
-            }),
+            skipped: value(&held, SKIPPED_VERSION, version),
+            news_seen: value(&held, NEWS_SEEN, version),
         }
     }
 
@@ -84,6 +88,11 @@ impl UpdateFile {
     /// Saves the skipped version.
     pub fn save_skipped(&self, version: &Version) {
         self.save(SKIPPED_VERSION, Value::from(version.to_string()));
+    }
+
+    /// Saves the version whose news were seen.
+    pub fn save_news_seen(&self, version: &Version) {
+        self.save(NEWS_SEEN, Value::from(version.to_string()));
     }
 
     /// Writes one value over what the file holds now. A failure is logged and
@@ -107,6 +116,10 @@ impl UpdateFile {
             tracing::warn!(kind = kind.as_str(), "the update file was not saved");
         }
     }
+}
+
+fn version(value: &Value) -> Option<Version> {
+    parse_version(value.as_str()?).ok()
 }
 
 /// The value of `key`, as `read` understands it. A missing key is normal; a

@@ -138,6 +138,7 @@ async fn an_offer_made_before_anyone_listens_is_in_the_state() {
             received: None,
             total: None,
             problem: None,
+            news: false,
         }
     );
 }

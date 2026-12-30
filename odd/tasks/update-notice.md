@@ -1,0 +1,46 @@
+# Update notice and "what's new" (step 7 of 1.1)
+
+Objective: show the update engine on the screen: that a version is ready, the three choices, the progress, the failures, and what changed after an update.
+Branches: one after another into `main` (`feat/update-news`, then the ones in Tasks). Pull requests under 800 authored lines, merged when CI is green.
+Tests: `cargo test --workspace --all-features --locked`, `pnpm -C ui test`, and the gates of `docs/development.md`. Test first.
+
+## Specs
+
+- **S1. The key.** While a version is on offer, downloading or installing, the top bar shows a fifth key at the left of the gear: 9 x 9, the look of the others but light, with an arrow down. After an update it shows an "i" instead, until the listener opens the news. An update on offer goes before the news.
+- **S2. The word.** The first time the key shows in a run, "Update" (or "What's new") stands beside it for 8 seconds: drawn by hand, 7 art px capitals, smaller than the wordmark. It blinks twice, slowly, in the first 4 seconds, stays 4 more and goes. Only the word blinks. With reduced motion it does not blink. With the accessible font it uses that face, also smaller than the wordmark.
+- **S3. The notice.** The key opens a page over the device, on the Settings rect: "New version ready", the version, "Elepé closes, updates and opens again by itself. Your shelf and history are kept.", and the keys "Update now" (light), "Not now", "Skip this version" and "Close". "Not now" hides the key until the next run, "Skip this version" until a higher version, "Close" keeps it.
+- **S4. While a side plays**, a yes is answered with "A side is playing. Lift the needle, then update." Nothing is downloaded.
+- **S5. Progress.** "Getting it ready" with a bar, "4 of 10 MB" when the size is known, and "Elepé will close and open again by itself."; then "Updating", with no Close key.
+- **S6. Failures** take the place of the text on a dark band, and the three choices stay:
+  - no answer, too slow, bad answer, too large: "The new version did not arrive. Check your internet and try again."
+  - signature or version: "The new version failed its safety check. Nothing was changed."
+  - Spotify silent: "Spotify did not answer. Try again in a moment."
+  - history not written: "Your history could not be saved, so Elepé did not update. Try again."
+  - installer not saved, not started, anything else: "The update could not start. Check your disk space and try again."
+- **S7. Settings** has a row "Updates" with the installed version. It opens a page with "You have the newest version.", "Looking for a new version..." or "GitHub did not answer.", then "Elepé asks GitHub when you open it and once a day." and the keys "Look now", "What's new" and "Close". With a version on offer the row is light, says "New: 1.2.0" and opens the notice.
+- **S8. What's new.** A page with the version and at most four short points, shipped inside each version. After an update it is offered once, until it is opened. Never after a first install.
+- **S9.** Nothing opens by itself, nothing scrolls, everything fits at 2x, 3x and 4x in both faces, and the keyboard and a screen reader reach all of it. Escape closes the page.
+
+Assumptions (mine, not asked for word by word):
+- A development copy does not look for updates: its page says "This copy does not look for updates." and has no "Look now".
+- Before the first look, or after "Not now", the Updates page shows only the line about GitHub.
+- A version that ships no news of its own shows no "i" key.
+- The four points of 1.1.0 are the draft the maintainer saw on 2026-12-29.
+
+## Tasks
+
+- [x] **T1** (S8) `feat/update-news`: the engine remembers the version whose news were seen; `news` in the snapshot; `update_news_seen`. Inline. RED 4 failed (`service::tests::news`), GREEN 117 passed; full Rust run, clippy, fmt and doc pass.
+- [ ] **T2** (S1, S2) art: two frames of the title bar sheet, the small lettering. Inline.
+- [ ] **T3** (S3 to S8) UI: store, texts and the pages. Inline.
+- [ ] **T4** (S1, S2, S7, S9) UI: the key, the word, the Settings row and the wiring in `App`; changelog and `docs/development.md`. Inline.
+- [ ] **T5** USER: live look at the finished screens.
+- [ ] **T6** An independent verifier over the whole feature: it is part of what reaches installed copies (high risk, item 5).
+
+## Log
+
+- **L1** (2026-12-29, maintainer, after round 3 of the prototypes): "Vamos con eso".
+- 2026-12-29, round 1: "Está bien la A como concepto, pero no me gustó tanto el prototipo. Quizás podamos hacer el update más como un botón que sea más o menos las mismas características de los otros botones, pero si quieres lo podemos dejar en blanco, distinto [...] El resto lo veo todo bien por ahora."
+- 2026-12-29, round 2: "Lo veo bien, solo cambiaría un poco más el tamaño de la letra para hacerlo un poquito más pequeño [...] estaría bien que parpadeen de vez en cuando para que capten la atención del usuario y después desaparezcan."
+- The pictures are in the maintainer's own folder and the prototype on the local branch `proto/update-notice`, which is never merged.
+- Two blinks within 4 seconds, and not more: accessibility guidance asks that nothing blinks for more than 5 seconds with no way to stop it.
+- T1: 1.1.0 itself has to write the version it was opened with, or the update to the next one could not tell an update from a first install.

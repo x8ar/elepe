@@ -65,6 +65,8 @@ pub struct Snapshot {
     pub total: Option<u64>,
     /// What went wrong last, if the listener is to be told.
     pub problem: Option<Problem>,
+    /// This copy was updated, and its news were not seen yet.
+    pub news: bool,
 }
 
 /// The updates of one run. A clone is the same service.
@@ -94,6 +96,10 @@ struct State {
     download: Option<watch::Sender<()>>,
     /// How far the download under way has come.
     received: Option<Received>,
+    /// This version is higher than the one whose news were seen.
+    news: bool,
+    /// The file does not say this version yet.
+    keeps_version: bool,
     /// Elepé is closing: nothing starts from here on.
     closed: bool,
 }
@@ -108,9 +114,15 @@ impl UpdateService {
         clock: Arc<dyn Clock>,
     ) -> Self {
         let file = UpdateFile::in_dir(dir);
-        let skipped = source.as_ref().and_then(|_| file.load().skipped);
+        let remembered = source.as_ref().map(|_| file.load()).unwrap_or_default();
+        let seen = remembered.news_seen;
         let state = State {
-            updates: Updates::new(installed, skipped),
+            // With nothing remembered it is a first install, not an update.
+            news: seen
+                .as_ref()
+                .is_some_and(|seen| installed.cmp_precedence(seen).is_gt()),
+            keeps_version: seen.as_ref() != Some(&installed),
+            updates: Updates::new(installed, remembered.skipped),
             last_look: None,
             look: None,
             download: None,
@@ -140,12 +152,37 @@ impl UpdateService {
         self.inner.published.subscribe()
     }
 
+    /// The listener opened the news of this version: they are not told again.
+    pub fn news_seen(&self) -> Snapshot {
+        let mut state = self.state();
+        if state.news {
+            state.news = false;
+            self.keep_version(&mut state);
+        }
+        self.publish(&state)
+    }
+
+    /// Writes this version as the one whose news were seen, once.
+    fn keep_version(&self, state: &mut State) {
+        if state.keeps_version {
+            state.keeps_version = false;
+            self.inner.file.save_news_seen(state.updates.installed());
+        }
+    }
+
     /// The timer. To be started when the window has been shown: it looks once
     /// shortly after, and again whenever 24 hours have passed since the last
     /// look. Returns at once when this copy has no source.
     pub async fn run(self) {
         if self.inner.source.is_none() {
             return;
+        }
+        {
+            // A copy with no news to tell: the next version is an update of it.
+            let mut state = self.state();
+            if !state.news {
+                self.keep_version(&mut state);
+            }
         }
         tokio::time::sleep(FIRST_LOOK).await;
         while !self.state().closed {
@@ -469,6 +506,7 @@ fn snapshot_of(has_source: bool, state: &State) -> Snapshot {
         received: state.received.map(|received| received.bytes),
         total: state.received.and_then(|received| received.total),
         problem: updates.problem(),
+        news: state.news,
     }
 }
 

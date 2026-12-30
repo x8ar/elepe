@@ -12,8 +12,8 @@
 //! (`log_folder_open`), Spotify's page for developers
 //! (`spotify_dashboard_open`), what the screen says about itself
 //! (`screen_ready`, `screen_failed`) and updates (`update_state`,
-//! `update_check`, `update_start`, `update_not_now`, `update_skip`). Tokens
-//! never leave `elepe-spotify`. The turntable driver starts with the app but
+//! `update_check`, `update_start`, `update_not_now`, `update_skip`,
+//! `update_news_seen`). Tokens never leave `elepe-spotify`. The turntable driver starts with the app but
 //! plays nothing until the listener drops the needle.
 //!
 //! [`identity`] decides which folder and login this copy uses,
@@ -363,6 +363,7 @@ pub fn run() {
             commands::update::update_start,
             commands::update::update_not_now,
             commands::update::update_skip,
+            commands::update::update_news_seen,
         ])
         .build(settings);
     // Before the log is open when the failure is early: then only the box says.
