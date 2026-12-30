@@ -61,7 +61,7 @@ export const PIN = ["#####", ".#.#.", "#####", "..#..", "..#.."];
 export const PIN_SOLID = ["#####", ".###.", "#####", "..#..", "..#.."];
 export const GEAR_SMALL = ["#.#.#", ".###.", "##.##", ".###.", "#.#.#"];
 /** An arrow down: a new version is ready. */
-export const UPDATE = ["..#..", "..#..", "#.#.#", ".###.", "..#.."];
+export const UPDATE = ["..#..", "..#..", "#####", ".###.", "..#.."];
 /** An "i": what is new after an update. */
 export const NEWS = ["..#..", ".....", ".##..", "..#..", ".###."];
 

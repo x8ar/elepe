@@ -45,7 +45,7 @@ describe("titlebar sheet", () => {
     count: 13,
     frame: { w: SIZE, h: SIZE },
     anchor: { x: 0, y: 0 },
-    hash: "1053059700fb359c588ecf5c76be39813b5dc13fcb6f4e14ae2bd5c0330102fd",
+    hash: "e84941849996cc4dce306c8d04c6188a2e252e8d64419cac4ab3d68f99ba4c82",
   });
 
   it("names its frames in the order the UI looks them up", () => {
@@ -122,6 +122,10 @@ describe("titlebar sheet", () => {
       expect([name, glyphOf(idle + 1, MIST)]).toEqual([name, glyph]);
       expect(frameReader(canvas, SIZE, idle + 1).at(1, 1)).toBe(INK);
     }
+  });
+
+  it("fills the head of the update arrow", () => {
+    expect(glyphOf(NAMES.indexOf("update"), INK)).toEqual(["..#..", "..#..", "#####", ".###.", "..#.."]);
   });
 
   it("is different in every frame", () => {
