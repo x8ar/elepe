@@ -238,6 +238,15 @@ The public half is in the settings, and a copy of it is in `src-tauri/tests/fixt
 
 Only the `sign` job of the release workflow uses the private key, on the finished installer (see [Making a release](#making-a-release)). `pnpm tauri build`, `pnpm tauri dev` and the tests do not. The `installer` job of CI signs while it builds (`--config src-tauri/tauri.release.conf.json`), with a key made for the run, whose public half replaces the real one for that build.
 
+### Changing the key
+
+It needs the old key: if that one is lost, no installed copy can be reached. A copy only sees the latest release and only trusts the key inside it, so one that misses the change would refuse every later update. The way out is a **bridge**, a release with another address:
+
+1. **The bridge** has the new public key and a new address (`latest-2.json`) in `plugins.updater`, and is signed with the **old** key. It carries `latest.json` and `latest-2.json`, both of the bridge.
+2. **Every release after it, forever,** is signed with the new key and has its own `latest-2.json`. Its `latest.json` is a copy of the one of the bridge, so an old copy goes through the bridge first.
+
+The script takes one key and writes one address today, so both steps need a change in `ui/scripts/release/cli.mjs` and in the files of the draft. The tags `v1.3.0` and `v1.4.0` of `x8ar/elepe-rehearsal` have it done. The bridge, and its files, can never be deleted.
+
 ### Signed versions
 
 `requireSignedVersion` is on: a copy refuses a file whose signature does not carry the version on offer, so an old release cannot be offered again as a new one. CI checks that the build writes it, and the release workflow checks the one of the file it publishes.
