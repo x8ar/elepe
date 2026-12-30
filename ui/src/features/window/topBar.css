@@ -61,6 +61,14 @@
   --frame: 7;
 }
 
+.top-bar__button--update {
+  --frame: 9;
+}
+
+.top-bar__button--news {
+  --frame: 11;
+}
+
 /* Held down: the inverted frame. */
 .top-bar__button--minimize:active {
   --frame: 1;
@@ -78,13 +86,72 @@
   --frame: 8;
 }
 
-/* On or open: the pin turns solid, the gear inverted. */
+.top-bar__button--update:active {
+  --frame: 10;
+}
+
+.top-bar__button--news:active {
+  --frame: 12;
+}
+
+/* On or open: the pin turns solid, the gear and the two light keys inverted. */
 .top-bar__button--pin[aria-pressed="true"] {
   --frame: 6;
 }
 
 .top-bar__button--settings[aria-expanded="true"] {
   --frame: 8;
+}
+
+.top-bar__button--update[aria-expanded="true"] {
+  --frame: 10;
+}
+
+.top-bar__button--news[aria-expanded="true"] {
+  --frame: 12;
+}
+
+/* The word beside the update key, drawn in dots with capitals of 7. A dot is two of the wordmark's (whose capitals are 19),
+   so the word is smaller at every scale and each dot is a whole number of device pixels: 1 art px at 2x and 4x. Its
+   capitals are centred on the keys. It blinks twice, slowly, in its first 4 seconds; updateKey.ts takes it away after 8. */
+.top-bar__word {
+  --dot: calc(var(--text-cap, 19px) / 9.5);
+  --word-top: round(down, 7.5 * var(--px, 1px) - 3.5 * var(--dot), 1px);
+  align-self: flex-start;
+  margin-top: var(--word-top);
+  white-space: nowrap;
+  user-select: none;
+  cursor: pointer;
+  animation: top-bar-word 2s step-end 2;
+}
+
+.top-bar__word svg {
+  display: block;
+  width: calc(var(--w) * var(--dot));
+  height: calc(9 * var(--dot));
+  fill: var(--elepe-color-mist);
+}
+
+/* The accessible face with capitals of the same height: its cap ratio is 0.668. */
+:root[data-font="accessible"] .top-bar__word {
+  align-self: center;
+  margin-top: 0;
+  font-size: calc(7 * var(--dot) / 0.668);
+}
+
+@keyframes top-bar-word {
+  0% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .top-bar__word {
+    animation: none;
+  }
 }
 
 /* The base ring is dark; on the ink bar it must be mist to be seen. */

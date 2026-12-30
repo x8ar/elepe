@@ -3,13 +3,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { BAR_FONT_FILE, buildBarFont } from "./bar-font.mjs";
 import { checkFont } from "./pixel-font.mjs";
 import { PLATE_FONT_FILE, buildPlateFont } from "./plate-font.mjs";
 
 for (const [file, bytes] of [
   [PLATE_FONT_FILE, buildPlateFont()],
-  [BAR_FONT_FILE, buildBarFont()],
 ]) {
   if (process.argv.includes("--check")) {
     const { ok, message } = checkFont(file, bytes);

@@ -35,6 +35,8 @@ describe("top bar buttons draw the titlebar sprites (task 5.44)", () => {
     expect(frame(".top-bar__button--close")).toBe("2");
     expect(frame(".top-bar__button--pin")).toBe("4");
     expect(frame(".top-bar__button--settings")).toBe("7");
+    expect(frame(".top-bar__button--update")).toBe("9");
+    expect(frame(".top-bar__button--news")).toBe("11");
   });
 
   it("shows the pressed frame while a button is held down", () => {
@@ -42,11 +44,15 @@ describe("top bar buttons draw the titlebar sprites (task 5.44)", () => {
     expect(frame(".top-bar__button--close:active")).toBe("3");
     expect(frame(".top-bar__button--pin:active")).toBe("5");
     expect(frame(".top-bar__button--settings:active")).toBe("8");
+    expect(frame(".top-bar__button--update:active")).toBe("10");
+    expect(frame(".top-bar__button--news:active")).toBe("12");
   });
 
   it("shows the pin solid when it is on and the gear pressed while the panel is open", () => {
     expect(frame('.top-bar__button--pin[aria-pressed="true"]')).toBe("6");
     expect(frame('.top-bar__button--settings[aria-expanded="true"]')).toBe("8");
+    expect(frame('.top-bar__button--update[aria-expanded="true"]')).toBe("10");
+    expect(frame('.top-bar__button--news[aria-expanded="true"]')).toBe("12");
   });
 
   it("no longer draws the CSS stand-in glyphs", () => {

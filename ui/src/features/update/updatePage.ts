@@ -74,5 +74,5 @@ export function pageFor(name: UpdatePageName, snapshot: UpdateSnapshot): UpdateP
     const { installed } = snapshot;
     return { heading: HEADINGS.news, version: installed, items: NEWS[installed] ?? [], keys: [], close: true };
   }
-  return snapshot.offered === null ? updatesPage(snapshot) : noticePage(snapshot, snapshot.offered);
+  return snapshot.offered ? noticePage(snapshot, snapshot.offered) : updatesPage(snapshot);
 }
