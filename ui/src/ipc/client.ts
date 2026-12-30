@@ -91,6 +91,8 @@ export const historyApi = {
 /** Spotify's pages. The backend holds the address: nothing here names one. */
 export const spotifyPagesApi = {
   openDashboard: () => call<void>("spotify_dashboard_open"),
+  /** The page of an album, by its Spotify ID. */
+  openAlbum: (albumId: string) => call<void>("spotify_album_open", { albumId }),
 };
 
 /** The page of this version on GitHub. The backend holds the address: nothing here names one. */

@@ -22,6 +22,8 @@ export interface ShelfViewProps {
   onCloseSleeve: () => void;
   /** Puts an album on the turntable, from its open sleeve. */
   onPutOnTurntable?: (albumId: string) => void;
+  /** Shows an album on Spotify, in the browser, from its open sleeve. */
+  onOpenSpotify?: (albumId: string) => Promise<void>;
   /** Keys that sit with the crate's flip keys (the App-owned History key). */
   keys?: ReactNode;
   /**
@@ -153,6 +155,7 @@ export function ShelfView({
   onOpen,
   onCloseSleeve,
   onPutOnTurntable,
+  onOpenSpotify,
   keys,
   onRetryOther,
 }: ShelfViewProps) {
@@ -196,7 +199,12 @@ export function ShelfView({
           register={register}
         />
       </div>
-      <SleeveView state={sleeve} onClose={onCloseSleeve} onPutOnTurntable={onPutOnTurntable} />
+      <SleeveView
+        state={sleeve}
+        onClose={onCloseSleeve}
+        onPutOnTurntable={onPutOnTurntable}
+        onOpenSpotify={onOpenSpotify}
+      />
     </section>
   );
 }

@@ -11,7 +11,7 @@ export interface CloseKeyProps {
 
 /**
  * The Close key of a panel (G3 F23): the same word on every panel, the last key of the panel and the
- * end of its tab order. The panel puts it where its rows leave room, at the bottom.
+ * end of its tab order, but for Spotify's logo on a sleeve. The panel puts it where its rows leave room, at the bottom.
  */
 export function CloseKey({ onClick, name }: CloseKeyProps) {
   return (

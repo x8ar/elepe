@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { create } from "fontkit";
 
 import { paginate, type PageGroup } from "./components/paging";
+import { MARK_RATIO, markHeight } from "./components/SpotifyMark";
 import { boxWidth } from "./features/auth/ClientIdBox";
 import { SKETCH_HEIGHT } from "./features/auth/SpotifySketch";
 import { pageFor, type Screen, type ScreenPage } from "./features/auth/screenFor";
@@ -60,6 +61,7 @@ import { inkWidth, plateLayout, plateText } from "./features/turntable/plateCoun
 const CASES = [2, 3, 4].flatMap((scale) =>
   (["pixel", "accessible"] as Face[]).map((face) => ({
     name: `${scale}x ${face}`,
+    scale,
     m: textMetrics(scale, face),
   })),
 );
@@ -487,16 +489,17 @@ describe("every block's wrapLines fits", () => {
 describe("every key row fits 172 or 84 px", () => {
   const PAGE_STATUS = "Page 99 of 99";
 
-  it.each(CASES)("the keys of the panel fit 172 art px at $name", ({ m }) => {
+  it.each(CASES)("the keys of the panel fit 172 art px at $name", ({ m, scale }) => {
     const key = (label: string) => keyWidth(m, label);
+    const logo = Math.ceil((markHeight(scale) * MARK_RATIO) / scale);
     const rows: [string, number[]][] = [
       ["crate row 1", [key("<"), key(">"), key("History"), key("Try again")]],
       ["crate row 2", [key("Put on the turntable")]],
-      ["sleeve keys", [key("Close"), key("Put it on")]],
+      ["sleeve keys", [key("Close"), key("Put it on"), logo]],
       ["history back", [key("Back to the shelf")]],
       ["pager", [key("<"), m.width(PAGE_STATUS), key(">")]],
       ["sides pager", [key("<"), m.width("Sides 9 of 9"), key(">")]],
-      ["back pager keys", [key("<"), key(">"), key("Close")]],
+      ["back pager keys", [key("<"), key(">"), key("Close"), logo]],
       ["confirm", [key("Cancel"), key("Confirm")]],
       // the paged question's key row: the paging keys before Cancel and Confirm (G3 round 2, R2-2; R5-12)
       ["question keys", [key("<"), key(">"), key("Cancel"), key("Confirm")]],

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
-import { shelfApi } from "../../ipc/client";
+import { shelfApi, spotifyPagesApi } from "../../ipc/client";
 import { ShelfView } from "./ShelfView";
 import { createShelfStore, type ShelfStore } from "./shelfStore";
 
@@ -56,6 +56,7 @@ export function ShelfContainer({
       onOpen={(albumId) => void store.openSleeve(albumId)}
       onCloseSleeve={store.closeSleeve}
       onPutOnTurntable={onPutOnTurntable}
+      onOpenSpotify={spotifyPagesApi.openAlbum}
       keys={keys}
       onRetryOther={onRetryOther}
     />

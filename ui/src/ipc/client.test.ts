@@ -352,6 +352,14 @@ describe("spotifyPagesApi", () => {
     expect(sent).toEqual([{ command: "spotify_dashboard_open", payload: {} }]);
   });
 
+  it("opens an album by its ID and names no address", async () => {
+    const sent = backend(() => null);
+
+    await spotifyPagesApi.openAlbum("a1");
+
+    expect(sent).toEqual([{ command: "spotify_album_open", payload: { albumId: "a1" } }]);
+  });
+
   it("rejects with the backend's failure", async () => {
     backend(() => {
       throw { code: "BROWSER_UNAVAILABLE", message: "x", retryable: true };

@@ -456,3 +456,64 @@ describe("the paged question, by keyboard", () => {
     expect(previous).toHaveFocus();
   });
 });
+
+describe("Spotify's logo on the back of the sleeve", () => {
+  const MARK = { name: "Open Spotify" };
+  const open = async (state: TurntableViewState, onOpenSpotify?: (albumId: string) => Promise<void>) => {
+    render(<TurntableView state={state} now={0} {...handlers()} onOpenSpotify={onOpenSpotify} />);
+    await userEvent.click(screen.getByRole("button", OPEN));
+    return screen.getByRole("dialog");
+  };
+
+  it.each([
+    ["cued", cued()],
+    ["at the runout, where Close is alone", record({ phase: "runout" })],
+  ])("follows Close and opens this album when %s", async (_, state) => {
+    const onOpenSpotify = vi.fn(() => Promise.resolve());
+    const dialog = await open(state, onOpenSpotify);
+
+    const mark = within(dialog).getByRole("button", MARK);
+    expect(mark.previousElementSibling).toBe(within(dialog).getByRole("button", { name: "Close" }));
+    // Black, on the light card.
+    expect(mark.querySelector("img")!.src).toContain("logo-black");
+    await userEvent.click(mark);
+
+    expect(onOpenSpotify).toHaveBeenCalledExactlyOnceWith(twoSides.album_id);
+  });
+
+  it("leaves the row to the question while it is asked", async () => {
+    const dialog = await open(needleUp(), () => Promise.resolve());
+    expect(within(dialog).getByRole("button", MARK)).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: /side b/i }));
+
+    expect(within(dialog).getByRole("button", { name: "Confirm" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", MARK)).not.toBeInTheDocument();
+  });
+
+  it("tells of a browser that did not open in the line of the artists", async () => {
+    const dialog = await open(cued(), () => Promise.reject(new Error("x")));
+
+    await userEvent.click(within(dialog).getByRole("button", MARK));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("The browser did not open");
+    expect(dialog.querySelector(".sleeve-back__artist")).toHaveClass("error-text");
+  });
+
+  it("moves that line when it does not fit, so it can be read whole, and not the artists", async () => {
+    // The heading holds 140 art px, and the text takes about 160 at 2x and 4x.
+    restoreMotion();
+    const wide = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 160 } as DOMRect);
+    try {
+      const dialog = await open(cued(), () => Promise.reject(new Error("x")));
+      expect(dialog.querySelector(".sleeve-back__artist")).toHaveAttribute("data-state", "ellipsis");
+
+      await userEvent.click(within(dialog).getByRole("button", MARK));
+
+      await within(dialog).findByRole("alert");
+      expect(dialog.querySelector(".sleeve-back__artist")).toHaveAttribute("data-state", "moving");
+    } finally {
+      wide.mockRestore();
+    }
+  });
+});

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import type { LostSession } from "../auth/authState";
-import { shelfApi, turntableApi } from "../../ipc/client";
+import { shelfApi, spotifyPagesApi, turntableApi } from "../../ipc/client";
 import { onTurntableState } from "../../ipc/events";
 import { crateCoverRect } from "../shelf/crateLayout";
 import { useTextMetrics } from "../window/TextMetricsContext";
@@ -168,6 +168,7 @@ export function TurntableContainer({
         onDrop={() => store.dropNeedle()}
         onChooseSide={(side) => void store.chooseSide(side)}
         onChooseTrack={(track) => void store.chooseTrack(track)}
+        onOpenSpotify={spotifyPagesApi.openAlbum}
         onLift={() => store.liftNeedle()}
         onFlip={() => void store.flip()}
         onEject={() => store.eject()}

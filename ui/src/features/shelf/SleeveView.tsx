@@ -6,6 +6,8 @@ import { FitLine } from "../../components/FitLine";
 import { paginate, type PageGroup } from "../../components/paging";
 import { Pager } from "../../components/Pager";
 import { PixelButton } from "../../components/PixelButton";
+import { SpotifyMark } from "../../components/SpotifyMark";
+import { BROWSER_FAILED_TEXT, useSpotifyPage } from "../../components/useSpotifyPage";
 import { PANEL_INNER_HEIGHT } from "../history/historyPaging";
 import { isEscapePress } from "../window/escape";
 import { useTextMetrics } from "../window/TextMetricsContext";
@@ -21,6 +23,8 @@ export interface SleeveViewProps {
   onClose: () => void;
   /** Puts the album on the turntable. Without it the sleeve only shows its sides. */
   onPutOnTurntable?: (albumId: string) => void;
+  /** Shows the album on Spotify, in the browser. Without it the sleeve has no logo. */
+  onOpenSpotify?: (albumId: string) => Promise<void>;
 }
 
 /** What a side holds: a track, or the line that says the side is blank. */
@@ -76,18 +80,21 @@ function SidePart({ group, sides }: { group: PageGroup<SideRow>; sides: AlbumSid
  * An open sleeve: the title and the artists as lines, the sides as groups of
  * tracks a page at a time (what a page holds is arithmetic, see `crateLayout`),
  * and one key row: "Close", then "Put it on", side by side from the left edge,
- * under the pager's `<` and `>` (R5-12, which amends R5-11, which reverses R5-1). The
+ * under the pager's `<` and `>` (R5-12, which amends R5-11, which reverses R5-1), and
+ * Spotify's logo at the right end. The
  * document order follows the row. Keyboard users land on the title when it opens.
  */
 function Open({
   sides,
   onClose,
   onPutOnTurntable,
+  onOpenSpotify,
 }: { sides: AlbumSidesView } & Omit<SleeveViewProps, "state">) {
   const { metrics } = useTextMetrics();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [page, setPage] = useState(0);
   useEffect(() => titleRef.current?.focus(), []);
+  const spotify = useSpotifyPage(sides.album_id, onOpenSpotify);
 
   const capacity = sleeveCapacity(metrics);
   // A heading costs its line and the air under it; a heading that follows another side on the page, the air above it too.
@@ -109,8 +116,17 @@ function Open({
         <FitLine mode="always" text={sides.title} />
       </h3>
       <p className="sleeve__artists">
-        <FitLine mode="always" text={sides.artists.join(", ")} />
+        <FitLine
+          mode="always"
+          error={spotify.failed}
+          text={spotify.failed ? BROWSER_FAILED_TEXT : sides.artists.join(", ")}
+        />
       </p>
+      {spotify.failed && (
+        <p role="alert" className="sr-only">
+          {BROWSER_FAILED_TEXT}
+        </p>
+      )}
       <Pager index={index} count={pages.length} onChange={setPage}>
         <div className="sleeve__page">
           {(pages[index] ?? []).map((group) => (
@@ -125,6 +141,7 @@ function Open({
             Put it on
           </PixelButton>
         )}
+        {spotify.open && <SpotifyMark tone="white" onClick={spotify.open} />}
       </div>
     </section>
   );
@@ -134,7 +151,7 @@ function Open({
  * One album pressed onto its sides. Presentational: it renders a state and
  * reports the wish to close through a callback.
  */
-export function SleeveView({ state, onClose, onPutOnTurntable }: SleeveViewProps) {
+export function SleeveView({ state, onClose, onPutOnTurntable, onOpenSpotify }: SleeveViewProps) {
   const shown = state.kind !== "closed";
 
   useEffect(() => {
@@ -171,6 +188,7 @@ export function SleeveView({ state, onClose, onPutOnTurntable }: SleeveViewProps
           sides={state.sides}
           onClose={onClose}
           onPutOnTurntable={onPutOnTurntable}
+          onOpenSpotify={onOpenSpotify}
         />
       );
   }

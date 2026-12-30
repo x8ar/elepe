@@ -91,6 +91,17 @@ describe("TurntableContainer", () => {
     ]);
   });
 
+  it("asks the backend for the page of the album on the platter on Spotify", async () => {
+    const user = userEvent.setup();
+    const commands = turntableBackend({ current: cued });
+    render(<TurntableContainer />);
+    await openSleeve(user);
+
+    await user.click(await screen.findByRole("button", { name: "Open Spotify" }));
+
+    expect(commands.at(-1)).toEqual({ command: "spotify_album_open", payload: { albumId: twoSides.album_id } });
+  });
+
   it("chooses a side from the cued record, then drops the needle on it", async () => {
     const user = userEvent.setup();
     const turntable = { current: cued };

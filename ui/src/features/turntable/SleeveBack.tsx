@@ -6,6 +6,8 @@ import { paginate } from "../../components/paging";
 import { Pager } from "../../components/Pager";
 import { PixelButton } from "../../components/PixelButton";
 import { Panel } from "../../components/Panel";
+import { SpotifyMark } from "../../components/SpotifyMark";
+import { BROWSER_FAILED_TEXT, useSpotifyPage } from "../../components/useSpotifyPage";
 import { isEscapePress } from "../window/escape";
 import { useTextMetrics } from "../window/TextMetricsContext";
 import { GrooveList } from "./GrooveList";
@@ -29,6 +31,8 @@ export interface SleeveBackProps {
   onChooseTrack: (track: number) => void;
   /** Returns the sleeve to the bay, after a choice or when the listener closes it. */
   onClose: () => void;
+  /** Shows the album on Spotify, in the browser. Without it the card has no logo. */
+  onOpenSpotify?: (albumId: string) => Promise<void>;
   /**
    * The sleeve is still being pulled out or put back, and the moving box is what
    * the listener sees. The dialog is there all the same, so the keyboard and
@@ -100,6 +104,9 @@ const FOCUSABLE = "button:not(:disabled), [href], input, select, textarea, [tabi
  * so asking never moves the list. The question pages the side it is about (the
  * first page of a side asked for, the page reached on the platter for a track).
  *
+ * Spotify's logo is printed at the right end of the row of Close; the question takes the whole row,
+ * so the logo is not there while it is asked.
+ *
  * It is a modal dialog: focus moves into it and Tab stays inside it.
  */
 export function SleeveBack({
@@ -108,10 +115,12 @@ export function SleeveBack({
   onChooseSide,
   onChooseTrack,
   onClose,
+  onOpenSpotify,
   moving = false,
   source = coverPalette,
 }: SleeveBackProps) {
   const { metrics } = useTextMetrics();
+  const spotify = useSpotifyPage(sides.album_id, onOpenSpotify);
   const layout = sleeveBackLayout(sides.sides, metrics);
   const side = currentSide(sides, snapshot);
   const needsConfirmation = snapshot.phase === "needle_up";
@@ -223,7 +232,12 @@ export function SleeveBack({
       onChoose={(index, button) => choose({ kind: "side", index }, button)}
     />
   );
-  const closeKey = <CloseKey onClick={onClose} />;
+  const closeRow = (
+    <>
+      <CloseKey onClick={onClose} />
+      {spotify.open && <SpotifyMark tone="black" onClick={spotify.open} />}
+    </>
+  );
 
   return (
     <Panel
@@ -249,7 +263,19 @@ export function SleeveBack({
         </span>
         <div className="sleeve-back__heading">
           <FitLine mode="focus" clip text={sides.title} />
-          <FitLine mode="focus" clip className="sleeve-back__artist" text={sides.artists.join(", ")} />
+          {/* The error is wider than the heading at 2x and 4x: it moves, so that it is read whole. */}
+          <FitLine
+            mode={spotify.failed ? "always" : "focus"}
+            clip={!spotify.failed}
+            className="sleeve-back__artist"
+            error={spotify.failed}
+            text={spotify.failed ? BROWSER_FAILED_TEXT : sides.artists.join(", ")}
+          />
+          {spotify.failed && (
+            <p role="alert" className="sr-only">
+              {BROWSER_FAILED_TEXT}
+            </p>
+          )}
         </div>
       </div>
       <div
@@ -271,7 +297,7 @@ export function SleeveBack({
           count={paging.pages.length}
           onChange={paging.turn}
           stacked
-          extra={closeKey}
+          extra={closeRow}
           footer={
             asked &&
             (({ previous, next, status }) => (
@@ -301,7 +327,7 @@ export function SleeveBack({
           />
         </Pager>
       ) : (
-        <div className="turntable__keys">{closeKey}</div>
+        <div className="turntable__keys">{closeRow}</div>
       )}
     </Panel>
   );
