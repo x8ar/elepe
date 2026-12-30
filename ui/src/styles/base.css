@@ -37,6 +37,17 @@
   font-display: block;
 }
 
+/* The word beside the update key in the top bar: only its own letters, generated
+   from pixel glyphs (ui/src/assets/fonts/bar/README.md). It blocks until it loads,
+   as the counter does. */
+@font-face {
+  font-family: "Bar Letters";
+  src: url("../assets/fonts/bar/bar-letters.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
 /* Neutral structure only. Every value comes from a --elepe-* token. */
 *,
 *::before,

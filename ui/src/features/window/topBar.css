@@ -25,7 +25,8 @@
 
 /* Each button is one 9 x 9 frame of the titlebar sheet (frames: minimize 0 and 1,
    close 2 and 3, pin 4, 5 and 6, settings 7 and 8; idle, pressed, and the pin
-   solid when on). --frame picks it; the sheet is drawn pixelated. */
+   solid when on; update 9 and 10, news 11 and 12). --frame picks it; the sheet is
+   drawn pixelated. */
 .top-bar__button {
   --frame: 0;
   display: block;
@@ -38,7 +39,7 @@
   background-color: transparent;
   background-image: url("../../assets/sprites/titlebar.png");
   background-repeat: no-repeat;
-  background-size: calc(81 * var(--px, 1px)) calc(9 * var(--px, 1px));
+  background-size: calc(117 * var(--px, 1px)) calc(9 * var(--px, 1px));
   background-position: calc(var(--frame) * -9 * var(--px, 1px)) 0;
   image-rendering: pixelated;
   cursor: pointer;

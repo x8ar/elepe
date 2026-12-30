@@ -30,7 +30,7 @@ Assumptions (mine, not asked for word by word):
 ## Tasks
 
 - [x] **T1** (S8) `feat/update-news`: the engine remembers the version whose news were seen; `news` in the snapshot; `update_news_seen`. Inline. RED 4 failed (`service::tests::news`), GREEN 117 passed; full Rust run, clippy, fmt and doc pass.
-- [ ] **T2** (S1, S2) art: two frames of the title bar sheet, the small lettering. Inline.
+- [x] **T2** (S1, S2) `feat/update-key-art`: four frames of the title bar sheet, the small lettering. Inline. RED seen for the filled arrow and for the width of the sheet in `topBar.css`.
 - [ ] **T3** (S3 to S8) UI: store, texts and the pages. Inline.
 - [ ] **T4** (S1, S2, S7, S9) UI: the key, the word, the Settings row and the wiring in `App`; changelog and `docs/development.md`. Inline.
 - [ ] **T5** USER: live look at the finished screens.
@@ -44,3 +44,5 @@ Assumptions (mine, not asked for word by word):
 - The pictures are in the maintainer's own folder and the prototype on the local branch `proto/update-notice`, which is never merged.
 - Two blinks within 4 seconds, and not more: accessibility guidance asks that nothing blinks for more than 5 seconds with no way to stop it.
 - T1: 1.1.0 itself has to write the version it was opened with, or the update to the next one could not tell an update from a first install.
+- T2: the word is live text in a small font built from pixel glyphs, as the plate counter is, so it stays real text and can be translated once its letters are drawn. The two keys are four new frames of the `titlebar` sheet; the nine old frames did not change. The sheet waited for the maintainer's `art:approve`.
+- 2026-12-29, the maintainer approved the `titlebar` sheet with one change: "Que la punta de la flecha esté rellena". The third row of the arrow is now full (2 more pixels in each of its two frames); nothing else moved.

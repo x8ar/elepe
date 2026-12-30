@@ -93,6 +93,16 @@ describe("plate face", () => {
   });
 });
 
+describe("bar face", () => {
+  it("is the generated file beside its README, declared as Bar Letters, and blocks until it loads", () => {
+    expect(urls(css)).toContain("../assets/fonts/bar/bar-letters.otf");
+    const block = css.slice(css.indexOf('font-family: "Bar Letters"'));
+    expect(block.slice(0, block.indexOf("}"))).toMatch(/font-display:\s*block/);
+    expect(readdirSync(fromBase("../assets/fonts/bar")).sort()).toEqual(["README.md", "bar-letters.otf"]);
+    expect(readFileSync(fromBase("../assets/fonts/bar/README.md"), "utf8")).toMatch(/do not edit/i);
+  });
+});
+
 describe("serving", () => {
   it("loads every font file from the app itself, never from a network address", () => {
     const sources = urls(css);
