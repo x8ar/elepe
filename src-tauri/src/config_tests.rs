@@ -687,12 +687,35 @@ fn the_hook_test_program_refuses_before_it_runs_a_hook() {
     }
 }
 
+/// The one workflow that a tag starts, and that may sign and draft a release.
+const RELEASE: &str = "release.yml";
+
 #[test]
-fn the_workflows_upload_and_publish_nothing() {
+fn only_the_release_workflow_uploads_and_it_leaves_a_draft() {
     for (name, text) in workflows() {
-        assert!(!text.contains("upload-artifact"), "{name}");
-        assert!(!text.contains("gh release"), "{name}");
+        if name != RELEASE {
+            assert!(!text.contains("upload-artifact"), "{name}");
+            assert!(!text.contains("gh release"), "{name}");
+            assert!(!text.contains("contents: write"), "{name}");
+        }
     }
+
+    let release = repo_text(".github/workflows/release.yml");
+    assert!(release.contains("\non:\n  push:\n    tags: ['v*']\n\n"));
+    assert!(release.contains("\npermissions: {}\n"));
+    let commands: Vec<_> = release
+        .lines()
+        .filter(|line| line.contains("gh release"))
+        .map(str::trim)
+        .collect();
+    assert_eq!(
+        commands,
+        [
+            "if gh release view \"$TAG\" > /dev/null 2>&1; then",
+            "gh release create \"$TAG\" --draft --prerelease --verify-tag --title \"Elepé $VERSION\" --notes-file release/notes.md \\",
+        ]
+    );
+    assert_eq!(release.matches("contents: write").count(), 1);
 }
 
 #[test]
@@ -1281,11 +1304,41 @@ fn the_installer_job_checks_the_signed_version() {
     assert!(only_line(&job, SIGNED_BUILD) < check);
 }
 
-/// The release key is never in CI: no workflow has a secret to read.
+/// The release key is never in CI. Only the job that signs a release reads it,
+/// in the environment that the maintainer approves, and it builds nothing.
 #[test]
-fn no_workflow_reads_a_secret() {
+fn only_the_job_that_signs_a_release_reads_the_key() {
     for (name, text) in workflows() {
-        assert!(!text.contains("secrets"), "{name}");
+        if name != RELEASE {
+            assert!(!text.contains("secrets"), "{name}");
+            continue;
+        }
+        for (job, lines) in jobs(&text) {
+            let secrets: Vec<_> = lines
+                .iter()
+                .filter(|line| line.contains("secrets"))
+                .map(|line| line.trim())
+                .collect();
+            if job != "sign" {
+                assert!(secrets.is_empty(), "{job}: {secrets:?}");
+                continue;
+            }
+            assert_eq!(
+                secrets,
+                [
+                    "TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}",
+                    "TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}",
+                ]
+            );
+            assert!(lines.contains(&"    environment: release"));
+            assert!(
+                !lines
+                    .iter()
+                    .any(|line| line.contains("build") && !line.contains("needs:"))
+            );
+        }
+        // None outside the jobs either.
+        assert_eq!(text.matches("secrets").count(), 2);
     }
 }
 
