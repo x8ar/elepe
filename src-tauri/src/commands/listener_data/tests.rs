@@ -131,6 +131,7 @@ struct Bench {
     auth: AuthService,
     spotify: Arc<Slow>,
     shelf: Arc<ShelfService>,
+    check: AlbumCheck,
     albums: Arc<InMemoryShelf>,
     plays: Arc<InMemoryPlayLog>,
     poller: Arc<Poller>,
@@ -187,6 +188,11 @@ async fn bench_over(listens: Arc<dyn ListenLog>) -> Bench {
             ShelfService::new(session.clone(), spotify.clone(), albums.clone())
                 .behind(gate.clone()),
         ),
+        check: AlbumCheck::new(
+            spotify.clone(),
+            albums.clone(),
+            Arc::new(RuntimeClock::new()),
+        ),
         poller: Arc::new(
             Poller::new(session.clone(), spotify.clone(), plays.clone()).behind(gate.clone()),
         ),
@@ -217,7 +223,7 @@ async fn bench() -> Bench {
 impl Bench {
     async fn delete(&self) -> Result<AuthSnapshot, IpcError> {
         self.service
-            .delete_everything(&self.auth, &self.shelf)
+            .delete_everything(&self.auth, &self.shelf, &self.check)
             .await
     }
 

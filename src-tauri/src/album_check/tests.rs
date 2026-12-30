@@ -411,6 +411,21 @@ async fn a_late_answer_is_stored_at_the_first_use_after_10_minutes_before_the_ne
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_late_answer_is_not_stored_after_everything_was_deleted() {
+    let rig = rig().await;
+    rig.provider.then("lp", gives(&[1, 2]).after(secs(5)));
+    rig.provider.then("lp", fails(PortErrorKind::Network));
+    rig.used("lp").await;
+    sleep(secs(10)).await;
+
+    rig.check.forget();
+    sleep(LATER).await;
+    rig.used("lp").await;
+
+    assert_eq!(rig.stored("lp").await, tracks(&[1, 2, 3, 4, 5]));
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_entry_holding_a_late_answer_is_kept_until_its_use_and_old_ones_are_not() {
     let rig = rig().await;
     rig.provider.then("lp", gives(&[1]).after(secs(5)));

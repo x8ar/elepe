@@ -12,6 +12,7 @@ use tokio::time::timeout;
 use super::auth::{AuthService, AuthSnapshot};
 use super::error::IpcError;
 use super::shelf::ShelfService;
+use crate::album_check::AlbumCheck;
 use crate::runtime::Hold;
 use crate::store_gate::StoreGate;
 use crate::update::install::Listening;
@@ -71,6 +72,7 @@ impl ListenerDataService {
         &self,
         auth: &AuthService,
         cache: &ShelfService,
+        check: &AlbumCheck,
     ) -> Result<AuthSnapshot, IpcError> {
         let hold = Arc::new(Hold);
         let _erasing = match self.erase(&hold).await {
@@ -81,6 +83,7 @@ impl ListenerDataService {
             }
         };
         cache.forget();
+        check.forget();
         tracing::info!("the listener's data was deleted");
         auth.logout().await
     }
@@ -122,8 +125,9 @@ pub async fn auth_delete_everything(
     data: State<'_, ListenerDataService>,
     auth: State<'_, AuthService>,
     shelf: State<'_, ShelfService>,
+    check: State<'_, AlbumCheck>,
 ) -> Result<AuthSnapshot, IpcError> {
-    data.delete_everything(&auth, &shelf).await
+    data.delete_everything(&auth, &shelf, &check).await
 }
 
 #[cfg(test)]
