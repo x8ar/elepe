@@ -23,7 +23,7 @@ Known and accepted by the maintainer or still open:
 
 - [x] **T1** (S1 to S5) `feat/sleeve-spotify-mark`: the logo and its link. Inline.
 - [x] **T2** An independent verifier over T1: a new command takes a value from the screen and opens a page (high risk, item 2).
-- [ ] **T3** USER (S1): live look at the logo on the real Elepé, and a press.
+- [x] **T3** USER (S1): live look at the logo on the real Elepé, and a press.
 - [ ] **T4** (S6) Screens of the page when logging out, for approval.
 - [ ] **T5** (S6) The page and the deletion. High risk, item 1.
 - [ ] **T6** (S7) Read the clauses of the Terms word for word against the MIT licence, then the texts.
@@ -37,5 +37,6 @@ Known and accepted by the maintainer or still open:
 - 2026-12-30, T1 written. The real screens match the approved picture at 2x, 3x and 4x in both faces, and the key rows did not grow.
 - 2026-12-30, T2, first round: the command holds (only 22 letters and digits, on a fixed address; the refusal repeats nothing of the input). One blocker, S4: the error was cut on the back of the sleeve at 2x and 4x. It moves now. Tests added for it, for the key rows with the logo, and for the colour of each logo.
 - 2026-12-30, T2, second round: pass, nothing new.
+- 2026-12-30, T3, maintainer, on the real Elepé: the album opened in the Spotify desktop app and not in the browser, "mucho mejor". "De todo esto te doy el visto bueno".
 - Known: at 1x, only used on a screen that fits nothing larger, the row on the back of the sleeve is wider than the card when the tracks are paged.
 - Read at the source on 2026-12-30: the [design rules](https://developer.spotify.com/documentation/design) ask for 70 px for the logo and 21 px for the icon, black on light and white on dark, and allow "Open Spotify" as the words of a link.
