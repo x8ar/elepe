@@ -14,8 +14,7 @@ Tests: `pnpm -C ui test` (the scripts are in `ui/scripts/release`), the CI gates
 - **S6. The rehearsal.** In the scratch repository, with a throwaway key: one version updates to the next with a real download, Elepé reopens and nothing plays; then the cases of "Still to prove by hand" in `docs/development.md`. A person does them, in Windows Sandbox or a second Windows account, never in the maintainer's own session.
 - **S7. The checklist.** `docs/development.md` has the steps of a release, those of the maintainer among them: the environment with its reviewer, the two secrets, immutable releases, prerelease first and then latest.
 
-Assumptions (mine, not asked for word by word):
-- Beta is a prerelease of the same files: "latest" ignores it, so nobody else is offered it. How the maintainer's copy follows it is not built; to be decided before T5.
+- **S8. Beta by hand.** A pre-release is the same files; "latest" ignores it, so nobody is offered it. The maintainer installs it by hand and then sets it as latest. No setting in the app.
 
 ## Tasks
 
@@ -24,7 +23,7 @@ Assumptions (mine, not asked for word by word):
 - [x] **T3** (S2 to S5) The workflow run for real in the scratch repository, two versions. Inline.
 - [x] **T4** An independent verifier over T1 and T2 (high risk, items 2 and 5).
 - [x] **T5** USER (S6): the update by hand, on a clean Windows. Approved on 2026-12-29.
-- [ ] **T7** (S6) The rest of "Still to prove by hand": a launch that an antivirus or Smart App Control blocks, a full disk, closing right after the yes.
+- [x] **T7** (S6) The rest of "Still to prove by hand": a launch that an antivirus or Smart App Control blocks, a full disk, closing right after the yes.
 - [x] **T8** A change of the signing key, with installed copies. Done on 2026-12-29.
 - [ ] **T6** USER (S7): the environment, the secrets and immutable releases in `x8ar/elepe`.
 
@@ -46,3 +45,6 @@ Assumptions (mine, not asked for word by word):
 - 2026-12-29, T7, change of key, the maintainer: "Va". Found while planning it: with one address, a copy that misses the transition release refuses every later one. So the transition release also moves to `latest-2.json`, and `latest.json` stays on it for good. Nothing is needed in 1.1.0 for that.
 - In the scratch repository, `v1.3.0` is the bridge and `v1.4.0` is signed with the new key only. With the published files: a 1.1.0 is offered 1.3.0 and its key accepts it; its key refuses 1.4.0; a 1.3.0 is offered 1.4.0 and accepts it. Checked with the script, not yet with installed copies.
 - 2026-12-29, T8, the maintainer, after doing it in Windows Sandbox: "Listo." Recorded there: 1.1.0 updated to 1.3.0 (05:54:58) and 1.3.0 to 1.4.0 (05:55:22), each open again by itself in about 2 s, no error in the log, and 1.4.0 said it was up to date.
+- 2026-12-29, how the maintainer's copy follows a pre-release. Asked with two ways, by hand (recommended) or a local setting: "Vamos con lo que recomendes vos". So S8, and the roadmap says it. The cost, told before: that copy does not try the update notice before the others.
+- 2026-12-30, T7, the maintainer, in Windows Sandbox: "Listo, todo funcionó como lo esperabamos." Recorded there: with 1 MB free, `NotSaved`; with programs in the temporary folder forbidden, `NotLaunched`, twice; the same copy of Elepé went on through all of it. With everything back to normal, a yes and a close right after ended in 1.3.0, open by itself.
+- What T7 did not cover: the block was a denied permission, not a real antivirus nor Smart App Control, and no slow disk was tried.
