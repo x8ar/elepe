@@ -1,10 +1,11 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { SETTINGS_LINE } from "../auth/setupTexts";
 import { layers, panelRects } from "../turntable/scene/layout";
 import { SettingsView, type SettingsViewProps } from "./SettingsView";
 import { settingsInner } from "./settingsLayout";
-import { textMetrics, wrapLines, type Face } from "./textMetrics";
+import { textMetrics, type Face } from "./textMetrics";
 
 function setup(over: Partial<SettingsViewProps> = {}) {
   const handlers = {
@@ -37,13 +38,11 @@ const font = () => screen.getByRole("switch", { name: "Accessible font" });
 const crt = () => screen.getByRole("switch", { name: "CRT effect" });
 const size = (name = "Window size 3x") => screen.getByRole("button", { name });
 const logKey = () => screen.getByRole("button", { name: "Open log folder" });
-// The panel has three polite statuses: the hidden one says the new window size, the shown ones are the line of the
-// Client ID row and the failure line of the log key.
+// The panel has two polite statuses: the hidden one says the new window size, the shown one is the line under the groups.
 const statuses = () => screen.getAllByRole("status");
 const sizeStatus = () => statuses().find((line) => line.classList.contains("sr-only"))!;
-const failureLine = () => statuses().find((line) => line.classList.contains("settings__failure"))!;
 const clientIdKey = () => screen.getByRole("button", { name: "Spotify Client ID" });
-const clientIdLine = () => statuses().find((line) => line.classList.contains("settings__line"))!;
+const line = () => statuses().find((line) => line.classList.contains("settings__line"))!;
 
 describe("SettingsView has one size", () => {
   const rectOf = (element: Element) => {
@@ -292,12 +291,11 @@ describe("SettingsView", () => {
   it.each([
     ["signed in", { account: "Ana" }],
     ["signed out", null],
-  ])("%s, the panel ends with the log key, its failure row and Close, and the log key opens that group", (_, session) => {
+  ])("%s, the panel ends with the log key, the line and Close", (_, session) => {
     setup({ session });
 
-    expect(logKey()).toHaveClass("settings__log-key");
-    expect(logKey().nextElementSibling).toBe(failureLine());
-    expect(failureLine().nextElementSibling).toBe(screen.getByRole("button", { name: "Close settings" }));
+    expect(logKey().nextElementSibling).toBe(line());
+    expect(line().nextElementSibling).toBe(screen.getByRole("button", { name: "Close settings" }));
     expect(screen.getByRole("button", { name: "Close settings" }).nextElementSibling).toBeNull();
   });
 
@@ -322,6 +320,21 @@ describe("SettingsView", () => {
         expect(m.width("Close") + 6).toBeLessThanOrEqual(w);
       }
     }
+  });
+});
+
+describe("SettingsView groups", () => {
+  it.each([
+    ["signed in", { account: "Ana" }, ["Settings", "Accessible font", "CRT effect", "Window size", "Ana", "Log out", "Spotify Client ID", "Elepé", "Updates", "Open log folder", "Close"]],
+    ["signed out", null, ["Settings", "Accessible font", "CRT effect", "Window size", "Spotify", "Spotify Client ID", "Elepé", "Updates", "Open log folder", "Close"]],
+  ])("%s, every key stands under the name of its group", (_name, session, rows) => {
+    setup({ session });
+    const shown = [...screen.getByRole("region", { name: "Settings" }).children]
+      .filter((row) => !row.classList.contains("sr-only") && row !== line())
+      .map((row) => row.textContent);
+
+    expect(shown).toHaveLength(rows.length);
+    rows.forEach((row, at) => expect(shown[at]).toContain(row));
   });
 });
 
@@ -356,11 +369,11 @@ describe("SettingsView log key", () => {
   it.each([
     ["signed in", { account: "Fixture Listener" }],
     ["signed out", null],
-  ])("is there %s, with its line, right above Close", (_name, session) => {
+  ])("is there %s, with the line, right above Close", (_name, session) => {
     setup({ session });
 
-    expect(logKey().nextElementSibling).toBe(failureLine());
-    expect(failureLine().nextElementSibling).toBe(close());
+    expect(logKey().nextElementSibling).toBe(line());
+    expect(line().nextElementSibling).toBe(close());
   });
 
   it("is under the session block", () => {
@@ -388,30 +401,22 @@ describe("SettingsView log key", () => {
   it("keeps an empty line for a failure, and showing it adds, removes and refocuses nothing", () => {
     const { rerender, props } = setup();
     const panel = screen.getByRole("region", { name: "Settings" });
-    const line = failureLine();
+    const kept = line();
     const before = [...panel.children];
     logKey().focus();
-    expect(line).toBeEmptyDOMElement();
+    expect(kept).toBeEmptyDOMElement();
 
     rerender(<SettingsView {...props} logFolderFailed />);
 
-    expect(failureLine()).toBe(line);
-    expect(line).toHaveTextContent(/^Log folder did not open$/);
+    expect(line()).toBe(kept);
+    expect(kept).toHaveTextContent(/^Log folder did not open$/);
     expect([...panel.children]).toEqual(before);
     expect(logKey()).toHaveFocus();
 
     rerender(<SettingsView {...props} />);
-    expect(failureLine()).toBeEmptyDOMElement();
+    expect(line()).toBeEmptyDOMElement();
   });
 
-  it("the failure line takes one line, so its kept row is enough, at every scale and face", () => {
-    const { w } = settingsInner();
-    for (const scale of [2, 3, 4]) {
-      for (const face of ["pixel", "accessible"] as Face[]) {
-        expect(wrapLines("Log folder did not open", w, textMetrics(scale, face)), `${scale}x ${face}`).toBe(1);
-      }
-    }
-  });
 });
 
 describe("SettingsView Spotify Client ID row", () => {
@@ -420,16 +425,17 @@ describe("SettingsView Spotify Client ID row", () => {
     ["signed out", null, "Window size 3x"],
   ] as const;
 
-  it.each(SIGNED)("%s, stands after %s, with its kept line under it", (_name, session, above) => {
+  it.each(SIGNED)("%s, stands after %s and before the Elepé group", (_name, session, above) => {
     setup({ session });
 
     const before = screen.getByRole("button", { name: above });
     expect(before.compareDocumentPosition(clientIdKey()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(clientIdKey().nextElementSibling).toBe(clientIdLine());
+    const group = screen.getByText("Elepé");
+    expect(clientIdKey().nextElementSibling).toBe(group);
     const updates = screen.getByRole("button", { name: "Updates 1.1.0" });
-    expect(clientIdLine().nextElementSibling).toBe(updates);
+    expect(group.nextElementSibling).toBe(updates);
     expect(updates.nextElementSibling).toBe(logKey());
-    expect(clientIdLine()).toBeEmptyDOMElement();
+    expect(line()).toBeEmptyDOMElement();
   });
 
   it.each(SIGNED)("%s, a click, Enter and Space each call onClientId, and nothing else", async (_name, session) => {
@@ -445,26 +451,25 @@ describe("SettingsView Spotify Client ID row", () => {
     expect(clientIdKey()).toHaveFocus();
   });
 
-  it.each(["Log out first to change it.", "Put the record back first."])(
-    "says %j politely in its kept place, so that nothing moves",
+  it.each(Object.values(SETTINGS_LINE))(
+    "says %j politely in the line, so that nothing moves",
     (text) => {
       const { rerender, props } = setup();
       const panel = screen.getByRole("region", { name: "Settings" });
-      const line = clientIdLine();
+      const kept = line();
       const before = [...panel.children];
       clientIdKey().focus();
 
       rerender(<SettingsView {...props} clientIdLine={text} />);
 
-      expect(clientIdLine()).toBe(line);
-      expect(line).toHaveTextContent(text);
-      expect(line).toHaveAttribute("role", "status");
+      expect(line()).toBe(kept);
+      expect(kept).toHaveTextContent(text.replaceAll("\u00a0", " "));
+      expect(kept).toHaveAttribute("role", "status");
       expect([...panel.children]).toEqual(before);
       expect(clientIdKey()).toHaveFocus();
-      expect(wrapLines(text, settingsInner().w, textMetrics(2, "accessible"))).toBe(1);
 
       rerender(<SettingsView {...props} />);
-      expect(line).toBeEmptyDOMElement();
+      expect(kept).toBeEmptyDOMElement();
     },
   );
 

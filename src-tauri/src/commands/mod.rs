@@ -10,6 +10,7 @@ pub mod error;
 pub mod history;
 pub mod log;
 pub mod preferences;
+pub mod release_page;
 pub mod screen;
 pub mod shelf;
 pub mod spotify_pages;

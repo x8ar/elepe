@@ -14,6 +14,7 @@
     "allow-auth-login-cancel",
     "allow-auth-logout",
     "allow-spotify-dashboard-open",
+    "allow-release-notes-open",
     "allow-shelf-list",
     "allow-shelf-sync",
     "allow-album-sides",

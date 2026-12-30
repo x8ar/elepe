@@ -19,6 +19,8 @@ Tests: `cargo test --workspace --all-features --locked`, `pnpm -C ui test`, and 
   - installer not saved, not started, anything else: "The update could not start. Check your disk space and try again."
 - **S7. Settings** has a row "Updates" with the installed version. It opens a page with "You have the newest version.", "Looking for a new version..." or "GitHub did not answer.", then "Elepé asks GitHub when you open it and once a day." and the keys "Look now", "What's new" and "Close". With a version on offer the row is light, says "New: 1.2.0" and opens the notice.
 - **S8. What's new.** A page with the version and at most four short points, shipped inside each version. After an update it is offered once, until it is opened. Never after a first install.
+- **S10. Settings in groups** (2026-12-29). Three groups with one same space between them: Settings, the account (or "Spotify") and "Elepé", which holds "Updates" and "Open log folder". One line under them says why the Client ID waits or that the log folder did not open.
+- **S11. Full notes.** "What's new" has the key "Full notes on GitHub", which opens the release of the installed version in the browser. When the browser does not open, the page says so.
 - **S9.** Nothing opens by itself, nothing scrolls, everything fits at 2x, 3x and 4x in both faces, and the keyboard and a screen reader reach all of it. Escape closes the page.
 
 Assumptions (mine, not asked for word by word):
@@ -33,7 +35,8 @@ Assumptions (mine, not asked for word by word):
 - [x] **T2** (S1, S2) `feat/update-key-art`: four frames of the title bar sheet, the small lettering. Inline. RED seen for the filled arrow and for the width of the sheet in `topBar.css`.
 - [x] **T3** (S3 to S8) `feat/update-pages`: store, texts and the pages, not reachable yet. Inline. RED: the modules did not exist; GREEN: the full UI suite, lint and typecheck pass.
 - [x] **T4** (S1, S2, S7, S9) `feat/update-bar-word`, then `feat/update-key`: the key, the word, the Settings row and the wiring in `App`; changelog and `docs/development.md`. Inline. RED 14 failed (`App.updates.test.tsx`), GREEN: the full UI suite, lint, typecheck and the asset checks pass.
-- [ ] **T5** USER: live look at the finished screens.
+- [x] **T5** USER: live look at the finished screens. (The maintainer, 2026-12-29: "El resto aprobado"; then, on the blink, "no pude ver literalmente el parpadeo [...] Pero está bien [...] Vamos para adelante".)
+- [ ] **T7** (S10, S11) The maintainer's first round of T5. Inline. RED 30 failed. The blink of errors follows in its own pull request.
 - [x] **T6** An independent verifier over the whole feature: it is part of what reaches installed copies (high risk, item 5). One blocker, fixed; see the log.
 
 ## Log
@@ -56,4 +59,8 @@ Assumptions (mine, not asked for word by word):
 - T6, the verifier's blocker: after the news were left for the Updates page, the gear opened Settings with focus on the Updates row and not on the heading. Fixed, with its test.
 - T6, advisories fixed: the gear and the key no longer close "Updating"; a second refusal because a side plays replaces "Spotify did not answer"; the changelog no longer says that an update waits.
 - T6, left as they are: in development only, React's strict mode puts focus on the heading of Settings and not on the Updates row when a page closes; if an automatic look takes the offer back while its key has focus, focus is lost; no word shows for an offer found by "Look now", whose page is already open.
+- 2026-12-29, T5, round 1, the maintainer: "no quiero que open log folder esté ahí [...] hay que agrupar esas cosas en un solo panel"; the release of GitHub from "What's new", if it says more than the page (it does); a sign for errors. "El resto aprobado."
+- 2026-12-29, on three signs for errors (a triangle, a light band, the word "Error"): "No vamos con ninguna [...] Solo quiero que parpadee el texto cuando un error. Nada más eso."
+- T7: the line of the Client ID is no longer beside its row, so its words name it: "Log out to change your Client ID."
+- For step 8 or 9: the release has to be tagged `v1.1.0`, or "Full notes on GitHub" opens a page that is not there.
 - For step 9: the news are for 1.1.0, so the release has to carry exactly that version.

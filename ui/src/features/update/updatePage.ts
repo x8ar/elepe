@@ -67,12 +67,15 @@ function updatesPage({ phase, installed, problem }: UpdateSnapshot): UpdatePage 
 
 /**
  * The page `name` for where updates stand. The notice and the Updates page are
- * one place: what shows there depends on whether a version is on offer.
+ * one place: what shows there depends on whether a version is on offer. The news
+ * say it when their full notes did not open (`notesFailed`).
  */
-export function pageFor(name: UpdatePageName, snapshot: UpdateSnapshot): UpdatePage {
+export function pageFor(name: UpdatePageName, snapshot: UpdateSnapshot, notesFailed = false): UpdatePage {
   if (name === "news") {
     const { installed } = snapshot;
-    return { heading: HEADINGS.news, version: installed, items: NEWS[installed] ?? [], keys: [], close: true };
+    const failure = notesFailed ? { body: TEXTS.notesFailed, alert: true } : {};
+    const items = NEWS[installed] ?? [];
+    return { heading: HEADINGS.news, version: installed, items, ...failure, keys: ["notes"], close: true };
   }
   return snapshot.offered ? noticePage(snapshot, snapshot.offered) : updatesPage(snapshot);
 }

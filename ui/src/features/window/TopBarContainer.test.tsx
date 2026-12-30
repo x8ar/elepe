@@ -91,10 +91,10 @@ function Harness(
   );
 }
 
-// The panel has three polite statuses: the hidden one says the new window size, the shown ones are the line of the
-// Client ID row and the failure line of the log key.
+// The panel has two polite statuses: the hidden one says the new window size, the shown one is the line that the Client ID
+// row and the log key share.
 const sizeStatus = () => screen.getAllByRole("status").find((line) => line.classList.contains("sr-only"))!;
-const failureLine = () => screen.getAllByRole("status").find((line) => line.classList.contains("settings__failure"))!;
+const failureLine = () => screen.getAllByRole("status").find((line) => line.classList.contains("settings__line"))!;
 
 function setup(store: PreferencesStore = backend().store, auth: AuthStore = createAuthStore(fakeAuthApi())) {
   const windowApi = fakeWindowApi();
@@ -666,6 +666,21 @@ describe("TopBarContainer log folder", () => {
     await logApi.answers[1]!.refused();
 
     expect(failureLine()).toHaveTextContent("Log folder did not open");
+  });
+
+  it("shares its line with the Client ID row: each takes what the other said", async () => {
+    const { user, logApi } = await opened((await signedIn()).auth);
+    const clientId = () => screen.getByRole("button", { name: "Spotify Client ID" });
+    await user.click(logKey());
+    await logApi.answers[0]!.refused();
+
+    await user.click(clientId());
+    expect(failureLine()).toHaveTextContent("Log out to change your Client ID.");
+    await user.click(logKey());
+    expect(failureLine()).toBeEmptyDOMElement();
+    await user.click(clientId());
+    await logApi.answers[1]!.refused();
+    expect(failureLine()).toHaveTextContent("Log out to change your Client ID.");
   });
 
   it("an earlier press that fails late says nothing over a later one", async () => {
