@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type Ref } from "react";
 
+import { ErrorText } from "../../components/ErrorText";
 import { FitLine } from "../../components/FitLine";
 import { CloseKey } from "../../components/CloseKey";
 import { Panel } from "../../components/Panel";
@@ -189,7 +190,7 @@ export function SettingsView({
       </PixelButton>
       <PixelButton onClick={onOpenLogFolder}>Open log folder</PixelButton>
       <p role="status" className="settings__line">
-        {logFolderFailed ? LOG_FOLDER_FAILED : clientIdLine}
+        {logFolderFailed ? <ErrorText>{LOG_FOLDER_FAILED}</ErrorText> : clientIdLine}
       </p>
       <CloseKey name="Close settings" onClick={onClose} />
     </Panel>

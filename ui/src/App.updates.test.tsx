@@ -269,7 +269,7 @@ describe("the news", () => {
     await user.click(screen.getByRole("button", { name: "What's new" }));
 
     await user.click(screen.getByRole("button", { name: "Full notes on GitHub" }));
-    expect(await screen.findByText("Your browser did not open. Try again.")).toHaveClass("update__alert");
+    expect((await screen.findByText("Your browser did not open. Try again.")).parentElement).toHaveClass("update__alert");
 
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "What's new" }));

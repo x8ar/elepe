@@ -64,6 +64,19 @@ export type DisplayLine =
   | { kind: "notice"; text: string; urgent: boolean }
   | ({ kind: "phase" } & PhaseLine);
 
+/** What takes both rows and is no failure: Spotify asks to wait, or the listener logged out. */
+const NOT_FAILURES: ReadonlySet<string> = new Set([
+  describeFault("rate_limited").message,
+  describeFault("quota_exceeded").message,
+  LOST_SESSION_ROWS.logged_out[0],
+]);
+
+/** Whether a line tells that something failed: not a wait, nor a hint, which is a polite notice, nor the phase. */
+export function isError(line: DisplayLine): boolean {
+  if ("title" in line) return !NOT_FAILURES.has(line.title);
+  return line.kind === "notice" && line.urgent;
+}
+
 /** A fault in two lines: what happened, then what to do about it. */
 function faultLines(fault: FaultCode): {
   title: string;

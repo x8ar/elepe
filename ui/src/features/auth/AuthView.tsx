@@ -1,6 +1,7 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 
 import "./auth.css";
+import { ErrorText } from "../../components/ErrorText";
 import { PixelButton } from "../../components/PixelButton";
 import { PANEL_INNER_HEIGHT } from "../history/historyPaging";
 import { isEscapePress } from "../window/escape";
@@ -98,7 +99,7 @@ export function AuthView({ screen, text, onType, onKey }: AuthViewProps) {
         className={page.band ? "auth__body auth__alert" : "auth__body"}
         role={page.announce ?? undefined}
       >
-        {page.body}
+        {page.announce === "alert" ? <ErrorText>{page.body}</ErrorText> : page.body}
       </p>
       {page.note && <p className="auth__body">{page.note}</p>}
       {page.copy && <CopySlip rows={page.copy} />}

@@ -1,5 +1,6 @@
 import { useMemo, useState, type CSSProperties } from "react";
 
+import { ErrorText } from "../../components/ErrorText";
 import { FitLine } from "../../components/FitLine";
 import { paginate, type PageGroup } from "../../components/paging";
 import { Pager } from "../../components/Pager";
@@ -46,10 +47,12 @@ function Failure({
           <p role="alert" className="sr-only">
             {problem.message}
           </p>
-          <FitLine mode="always" text={problem.message} />
+          <FitLine mode="always" error text={problem.message} />
         </>
       ) : (
-        <p role="alert">{problem.message}</p>
+        <p role="alert">
+          <ErrorText>{problem.message}</ErrorText>
+        </p>
       )}
       {problem.retryable && (
         <PixelButton className="history__action" onClick={onRetry}>

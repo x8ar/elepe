@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { CloseKey } from "../../components/CloseKey";
+import { ErrorText } from "../../components/ErrorText";
 import { FitLine } from "../../components/FitLine";
 import { paginate, type PageGroup } from "../../components/paging";
 import { Pager } from "../../components/Pager";
@@ -157,7 +158,9 @@ export function SleeveView({ state, onClose, onPutOnTurntable }: SleeveViewProps
     case "error":
       return (
         <div className="sleeve">
-          <p role="alert">{state.message}</p>
+          <p role="alert">
+            <ErrorText>{state.message}</ErrorText>
+          </p>
           <CloseKey name="Close sleeve" onClick={onClose} />
         </div>
       );

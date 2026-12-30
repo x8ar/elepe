@@ -56,6 +56,7 @@ When a new version has to change how your shelf and history are saved, Elepé fi
 
 ### Also fixed
 
+- When something fails, its text blinks twice, so you can tell it from any other message. With reduced motion it does not blink.
 - Settings is in three groups: the display, your Spotify account and Elepé, with "Updates" and "Open log folder" together.
 - If Elepé cannot open your shelf and history, for example because a newer version saved them or another program is using the file, a message now says why and where your files are, and Elepé closes. Its links open the folder and, when you need a newer version, the download page. Before, its window opened and only said that your shelf could not be read or written.
 - If Elepé cannot start, its message now shows where to download the newest version.

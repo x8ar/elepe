@@ -245,7 +245,7 @@ export function CrateView({
             <p role={status.role} className="sr-only">
               {status.text}
             </p>
-            <FitLine mode="always" text={status.text} />
+            <FitLine mode="always" error={status.role === "alert"} text={status.text} />
           </>
         )}
       </div>
