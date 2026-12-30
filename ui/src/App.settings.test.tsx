@@ -157,6 +157,7 @@ describe("App and the settings panel", () => {
     await user.click(settingsButton());
 
     await user.click(screen.getByRole("button", { name: "Log out" }));
+    await user.click(screen.getByRole("button", { name: "Keep my shelf" }));
 
     const gate = await screen.findByRole("heading", { name: /connect to spotify/i });
     expect(container.querySelector("main.device")).not.toHaveAttribute("inert");
@@ -182,6 +183,7 @@ describe("App and the settings panel", () => {
     await user.click(settingsButton());
 
     await user.click(screen.getByRole("button", { name: "Log out" }));
+    await user.click(screen.getByRole("button", { name: "Keep my shelf" }));
 
     const gate = await screen.findByRole("heading", { name: /connect to spotify/i });
     expect(gate).toBeVisible();

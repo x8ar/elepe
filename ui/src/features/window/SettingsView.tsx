@@ -42,7 +42,10 @@ export interface SettingsViewProps {
   onToggleCrt: () => void;
   /** Takes the next size on offer (the container decides which). */
   onCycleWindowSize: () => void;
+  /** Opens the page of "Log out", which asks what to do with the shelf. */
   onLogOut: () => void;
+  /** Lets the container return focus to the Log out row. */
+  logOutRowRef?: Ref<HTMLButtonElement>;
   /** A press on the "Spotify Client ID" row (the container decides what it does). */
   onClientId: () => void;
   /** Why the Client ID cannot be changed now, or `null`. */
@@ -104,7 +107,7 @@ function WindowSizeKey({
  * The settings panel, over the display and the platter (the `settings` rect):
  * three groups with one same space between them, each under its name. The display:
  * two toggles and the window size key. Spotify, under the account name while a
- * session is connected: "Log out" (the one place the session block lives) and the
+ * session is connected: "Log out" (the one place the session block lives), which opens a page, and the
  * "Spotify Client ID" row, which never shows the ID. Elepé: the "Updates" row,
  * light and with the new version while one is on offer, and "Open log folder".
  * Under the groups one line says why the Client ID cannot be changed now or that
@@ -127,6 +130,7 @@ export function SettingsView({
   onToggleCrt,
   onCycleWindowSize,
   onLogOut,
+  logOutRowRef,
   onClientId,
   clientIdLine,
   updates,
@@ -177,7 +181,11 @@ export function SettingsView({
       <p className="settings__group">
         {session ? <FitLine mode="always" text={session.account ?? ACCOUNT_FALLBACK} /> : SPOTIFY_GROUP}
       </p>
-      {session && <PixelButton onClick={onLogOut}>Log out</PixelButton>}
+      {session && (
+        <PixelButton ref={logOutRowRef} onClick={onLogOut}>
+          Log out
+        </PixelButton>
+      )}
       <PixelButton onClick={onClientId}>{SETTINGS_ROW}</PixelButton>
       <p className="settings__group">{APP_GROUP}</p>
       <PixelButton

@@ -619,6 +619,7 @@ describe("App when the connection is lost with a record on the platter", () => {
     await losesIt(needleUp, "You are logged out.", async () => {
       await user.click(screen.getByRole("button", { name: "Settings" }));
       await user.click(screen.getByRole("button", { name: "Log out" }));
+      await user.click(screen.getByRole("button", { name: "Keep my shelf" }));
     });
 
     expect(screen.getByRole("heading", { name: "Connect to Spotify" })).toBeVisible();

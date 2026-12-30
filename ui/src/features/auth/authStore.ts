@@ -15,6 +15,8 @@ export interface AuthApi {
   /** Ends the login under way, and answers once another one can start. */
   cancel(): Promise<void>;
   logout(): Promise<AuthSnapshot>;
+  /** Deletes everything about the listener, and then the stored session. */
+  deleteEverything(): Promise<AuthSnapshot>;
 }
 
 /** Hears every change of the session, and resolves to what stops that. */
@@ -46,6 +48,8 @@ export interface AuthStore {
   cancel(): Promise<void>;
   /** Deletes the stored session. */
   logout(): Promise<void>;
+  /** Deletes everything and logs out. `false` is a failure, for the page that asked to tell: the session stays as it was. */
+  deleteEverything(): Promise<boolean>;
 }
 
 export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChanged): AuthStore {
@@ -222,6 +226,14 @@ export function createAuthStore(api: AuthApi, events: SessionEvents = onAuthChan
     },
     async logout() {
       await run(() => api.logout(), logoutFailed);
+    },
+    async deleteEverything() {
+      try {
+        show(keep(await api.deleteEverything()));
+        return true;
+      } catch {
+        return false;
+      }
     },
   };
 }

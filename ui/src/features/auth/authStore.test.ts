@@ -24,12 +24,12 @@ function deferred(): Deferred {
 const connected: LoginAnswer = { outcome: "connected", auth: { revision: 1, login: null, state: "logged_in", account: null } };
 
 interface CountingApi extends AuthApi {
-  calls: { status: number; login: number; logout: number; cancel: number };
+  calls: { status: number; login: number; logout: number; cancel: number; deleteEverything: number };
 }
 
 /** A logged-out backend that counts calls; `overrides` replace single methods. */
 function fakeApi(overrides: Partial<AuthApi> = {}): CountingApi {
-  const calls = { status: 0, login: 0, logout: 0, cancel: 0 };
+  const calls = { status: 0, login: 0, logout: 0, cancel: 0, deleteEverything: 0 };
   return {
     calls,
     status: () => {
@@ -48,6 +48,10 @@ function fakeApi(overrides: Partial<AuthApi> = {}): CountingApi {
       calls.logout += 1;
       return Promise.resolve({ revision: 1, login: null, state: "logged_out", ended: false });
     },
+    deleteEverything: () => {
+      calls.deleteEverything += 1;
+      return Promise.resolve({ revision: 2, login: null, state: "logged_out", ended: false });
+    },
     ...overrides,
   };
 }
@@ -64,7 +68,7 @@ describe("auth store", () => {
     const store = createAuthStore(api);
 
     expect(store.getState()).toEqual({ kind: "loading" });
-    expect(api.calls).toEqual({ status: 0, login: 0, logout: 0, cancel: 0 });
+    expect(api.calls).toEqual({ status: 0, login: 0, logout: 0, cancel: 0, deleteEverything: 0 });
   });
 
   it("refresh adopts the backend state", async () => {
@@ -235,6 +239,33 @@ describe("auth store", () => {
       expect(store.getState()).toEqual({ kind });
     },
   );
+
+  it("deleting everything goes to logged out and says that it worked", async () => {
+    const api = fakeApi({ status: () => Promise.resolve({ revision: 1, login: null, state: "logged_in", account: "A" }) });
+    const store = createAuthStore(api);
+    await store.refresh();
+
+    expect(await store.deleteEverything()).toBe(true);
+
+    expect(store.getState()).toEqual({ kind: "logged_out" });
+    expect(api.calls.deleteEverything).toBe(1);
+    expect(api.calls.logout).toBe(0);
+  });
+
+  it("a deletion that fails says so and leaves the session where it was", async () => {
+    const store = createAuthStore(
+      fakeApi({
+        status: () => Promise.resolve({ revision: 1, login: null, state: "logged_in", account: "A" }),
+        deleteEverything: () => Promise.reject(failure("STORAGE")),
+      }),
+    );
+    await store.refresh();
+    const before = store.getState();
+
+    expect(await store.deleteEverything()).toBe(false);
+
+    expect(store.getState()).toBe(before);
+  });
 
   it("a status that fails is not told as a failed log out", async () => {
     const store = createAuthStore(fakeApi({ status: () => Promise.reject(failure("CREDENTIAL_STORE")) }));
