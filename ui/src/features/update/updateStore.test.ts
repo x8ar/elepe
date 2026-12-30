@@ -128,6 +128,19 @@ describe("createUpdateStore", () => {
     expect(store.getState()).toEqual({ ...OFFER, problem: "playerSilent" });
   });
 
+  it("says that a side is playing also when the backend had already said it", async () => {
+    // No event comes: for the backend nothing changed since the first refusal.
+    const start = vi.fn<UpdateApi["start"]>().mockRejectedValueOnce(new Error("no answer")).mockResolvedValue("sidePlaying");
+    const { store } = setup({ start });
+    store.listen();
+    await vi.waitFor(() => expect(store.getState()).toEqual(OFFER));
+
+    await store.start();
+    await store.start();
+
+    expect(store.getState()).toEqual({ ...OFFER, problem: "sidePlaying" });
+  });
+
   it("survives a backend that refuses everything", async () => {
     const no = vi.fn(() => Promise.reject(new Error("no")));
     const { store } = setup({ state: no, check: no, newsSeen: no });

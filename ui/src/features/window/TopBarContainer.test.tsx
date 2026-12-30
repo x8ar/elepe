@@ -6,6 +6,8 @@ import { useState } from "react";
 import type { AuthSnapshot } from "../../ipc/bindings/AuthSnapshot";
 import type { LoginAnswer } from "../../ipc/bindings/LoginAnswer";
 import { IpcFailure } from "../../ipc/errors";
+import { updateApi } from "../../ipc/client";
+import { createUpdateStore } from "../update/updateStore";
 import { createAuthStore, type AuthStore } from "../auth/authStore";
 import { createSetupStore } from "../auth/setupStore";
 import {
@@ -54,18 +56,35 @@ async function signedIn(snapshot: AuthSnapshot = { revision: 1, login: null, sta
   return { auth, logout };
 }
 
+const NO_PAGES: TopBarContainerProps["updatePages"] = [];
+
 /** The App owns the open state of the panel; this holds it the same way. */
 function Harness(
-  props: Omit<TopBarContainerProps, "settingsOpen" | "onSettingsOpenChange" | "setup" | "recordOn" | "onShowSession">,
+  props: Omit<
+    TopBarContainerProps,
+    | "settingsOpen"
+    | "onSettingsOpenChange"
+    | "setup"
+    | "recordOn"
+    | "onShowSession"
+    | "updates"
+    | "updatePages"
+    | "onUpdatePagesChange"
+  >,
 ) {
   const [open, setOpen] = useState(false);
   const [setUp] = useState(() => createSetupStore(props.auth));
+  // It never listens, so it knows nothing: the pages about updates are tested in App.updates.test.tsx.
+  const [updates] = useState(() => createUpdateStore(updateApi));
   return (
     <TopBarContainer
       {...props}
       setup={setUp}
       recordOn={false}
       onShowSession={() => undefined}
+      updates={updates}
+      updatePages={NO_PAGES}
+      onUpdatePagesChange={() => undefined}
       settingsOpen={open}
       onSettingsOpenChange={setOpen}
     />

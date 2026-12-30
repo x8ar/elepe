@@ -32,9 +32,9 @@ Assumptions (mine, not asked for word by word):
 - [x] **T1** (S8) `feat/update-news`: the engine remembers the version whose news were seen; `news` in the snapshot; `update_news_seen`. Inline. RED 4 failed (`service::tests::news`), GREEN 117 passed; full Rust run, clippy, fmt and doc pass.
 - [x] **T2** (S1, S2) `feat/update-key-art`: four frames of the title bar sheet, the small lettering. Inline. RED seen for the filled arrow and for the width of the sheet in `topBar.css`.
 - [x] **T3** (S3 to S8) `feat/update-pages`: store, texts and the pages, not reachable yet. Inline. RED: the modules did not exist; GREEN: the full UI suite, lint and typecheck pass.
-- [ ] **T4** (S1, S2, S7, S9) UI: the key, the word, the Settings row and the wiring in `App`; changelog and `docs/development.md`. Inline.
+- [x] **T4** (S1, S2, S7, S9) `feat/update-bar-word`, then `feat/update-key`: the key, the word, the Settings row and the wiring in `App`; changelog and `docs/development.md`. Inline. RED 14 failed (`App.updates.test.tsx`), GREEN: the full UI suite, lint, typecheck and the asset checks pass.
 - [ ] **T5** USER: live look at the finished screens.
-- [ ] **T6** An independent verifier over the whole feature: it is part of what reaches installed copies (high risk, item 5).
+- [x] **T6** An independent verifier over the whole feature: it is part of what reaches installed copies (high risk, item 5). One blocker, fixed; see the log.
 
 ## Log
 
@@ -48,3 +48,12 @@ Assumptions (mine, not asked for word by word):
 - 2026-12-29, the maintainer approved the `titlebar` sheet with one change: "Que la punta de la flecha esté rellena". The third row of the arrow is now full (2 more pixels in each of its two frames); nothing else moved.
 - T3: the 13 approved pages were drawn from the real components in headless Chrome, at 2x, 3x and 4x in both faces: the 78 pictures are the same as the approved ones, pixel for pixel. The harness was the one of the prototype and is not committed.
 - T3: when nobody can say whether a side plays, `update_start` fails and nothing starts: the notice then says "Spotify did not answer. Try again in a moment."
+- T4: the small font of T2 is gone. Windows smooths text of that size until each stroke is half a dot wider, so the word did not look like the approved one. It is drawn in dots, as in the prototype, and is live text only in the accessible face.
+- T4: at 3x the wordmark is smaller in art px than at 2x and 4x, so a word with capitals of 7 art px would be larger than it. A dot of the word is therefore two dots of the wordmark at every scale: 1 art px at 2x and 4x, as approved, and less at 3x. To be looked at in T5.
+- T4: the real app was drawn in headless Chrome at 2x, 3x and 4x. Settings, the lit row, the notice and the Updates page are the approved pictures pixel for pixel, in both faces. In the pixel face the bar is too at 2x and 4x, but for the filled arrow.
+- T4: a page opened from Settings goes back to Settings, and the news opened from the Updates page go back to it.
+- 2026-12-29, the maintainer, on the smaller word at 3x (round 4): "Sí, excelente".
+- T6, the verifier's blocker: after the news were left for the Updates page, the gear opened Settings with focus on the Updates row and not on the heading. Fixed, with its test.
+- T6, advisories fixed: the gear and the key no longer close "Updating"; a second refusal because a side plays replaces "Spotify did not answer"; the changelog no longer says that an update waits.
+- T6, left as they are: in development only, React's strict mode puts focus on the heading of Settings and not on the Updates row when a page closes; if an automatic look takes the offer back while its key has focus, focus is lost; no word shows for an offer found by "Look now", whose page is already open.
+- For step 9: the news are for 1.1.0, so the release has to carry exactly that version.

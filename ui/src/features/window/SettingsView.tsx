@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 
 import { FitLine } from "../../components/FitLine";
 import { CloseKey } from "../../components/CloseKey";
 import { Panel } from "../../components/Panel";
 import { PixelButton } from "../../components/PixelButton";
 import { SETTINGS_ROW } from "../auth/setupTexts";
+import { newVersion, SETTINGS_ROW as UPDATES_ROW } from "../update/updateTexts";
 import { panelRects } from "../turntable/scene/layout";
 import "./settings.css";
 
@@ -41,6 +42,12 @@ export interface SettingsViewProps {
   onClientId: () => void;
   /** Why the Client ID cannot be changed now, or `null`; its place is kept while there is nothing to say. */
   clientIdLine: string | null;
+  /** The version of this copy and the one on offer, if any; `null` until they are known. */
+  updates: { installed: string; offered: string | null } | null;
+  /** Opens the page about updates. */
+  onUpdates: () => void;
+  /** Lets the container return focus to the Updates row. */
+  updatesRowRef?: Ref<HTMLButtonElement>;
   /** Whether the last press on "Open log folder" failed. */
   logFolderFailed: boolean;
   onOpenLogFolder: () => void;
@@ -93,7 +100,8 @@ function WindowSizeKey({
  * the two display toggles, the window size key, while a session is connected
  * the account name and "Log out" (the one place the session block lives), then
  * the "Spotify Client ID" row, which never shows the ID, with the line that says
- * why it cannot be changed now (kept while empty), and at
+ * why it cannot be changed now (kept while empty), the "Updates" row, light and
+ * with the new version while one is on offer, and at
  * the bottom, right above "Close" and away from "Log out", "Open log folder" with
  * the line that says it failed, which is kept while empty so that nothing moves
  * when it shows. Presentational; rows are counted by `settingsRows`, so nothing
@@ -116,6 +124,9 @@ export function SettingsView({
   onLogOut,
   onClientId,
   clientIdLine,
+  updates,
+  onUpdates,
+  updatesRowRef,
   logFolderFailed,
   onOpenLogFolder,
   onClose,
@@ -170,6 +181,14 @@ export function SettingsView({
       <p role="status" className="settings__line">
         {clientIdLine}
       </p>
+      <PixelButton
+        ref={updatesRowRef}
+        className={updates?.offered ? "settings__toggle settings__toggle--new" : "settings__toggle"}
+        onClick={onUpdates}
+      >
+        {UPDATES_ROW}{" "}
+        <span>{updates?.offered ? newVersion(updates.offered) : updates?.installed}</span>
+      </PixelButton>
       <PixelButton className="settings__log-key" onClick={onOpenLogFolder}>
         Open log folder
       </PixelButton>

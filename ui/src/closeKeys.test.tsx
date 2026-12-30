@@ -76,6 +76,8 @@ describe("every Close key has the same label and placement rule (G3 F23)", () =>
         onLogOut={() => undefined}
         onClientId={() => undefined}
         clientIdLine={null}
+        updates={null}
+        onUpdates={() => undefined}
         logFolderFailed={false}
         onOpenLogFolder={() => undefined}
         onClose={() => undefined}

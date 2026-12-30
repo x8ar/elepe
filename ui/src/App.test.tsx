@@ -411,8 +411,8 @@ describe("App screen states", () => {
     );
     const { container } = render(<App />);
 
-    const notice = await screen.findByRole("status");
-    expect(container.querySelector(".device__panel")).toContainElement(notice);
+    const panel = container.querySelector<HTMLElement>(".device__panel")!;
+    const notice = await within(panel).findByRole("status");
     expect(container.querySelector(".display")).not.toContainElement(notice);
   });
 

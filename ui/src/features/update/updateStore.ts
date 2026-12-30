@@ -96,7 +96,9 @@ export function createUpdateStore(api: UpdateApi, events: UpdateEvents = onUpdat
       const before = heard;
       try {
         // How it goes is told by the events.
-        await api.start(version);
+        const answer = await api.start(version);
+        // But a second refusal in a row is no change for the backend, so no event tells it.
+        if (answer === "sidePlaying" && heard === before && state) set({ ...state, problem: "sidePlaying" });
       } catch {
         // Nobody could say whether a side plays, so nothing started.
         if (heard === before && state) set({ ...state, problem: "playerSilent" });

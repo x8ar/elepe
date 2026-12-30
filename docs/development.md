@@ -215,7 +215,10 @@ For this, both Tauri config files set `"create": false` and `src-tauri/src/lib.r
 
 ## Updates
 
-A release copy can update itself. Nothing on the screen shows it yet, so for now it looks and nothing more.
+A release copy can update itself, with a yes from the listener.
+
+- **What shows:** with a new version, a key left of the gear in the top bar, and "Updates" in Settings lights up. The word beside the key shows for 8 seconds, the first time in a run. Nothing opens by itself.
+- **Before each version:** write its news in `NEWS` of `ui/src/features/update/updateTexts.ts`, at most four short points. A version without them offers no "What's new".
 
 - **When:** 10 seconds after the window is shown, then once 24 hours have passed since the last look.
 - **Where:** `https://github.com/x8ar/elepe/releases/latest/download/latest.json`, and no other address. While nothing is published there, the address answers "not found": the look fails, the log has `a look for an update failed code=BadAnswer`, and Elepé does nothing else.

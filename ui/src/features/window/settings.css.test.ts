@@ -59,12 +59,13 @@ describe("settings style sheet", () => {
     expect(rule(".settings__failure")).toMatch(/min-height:\s*1lh/);
   });
 
-  it("only a switch that is on is lit: no rule lights the size key", () => {
+  it("only a switch that is on and the Updates row with an offer are lit: no rule lights the size key", () => {
     const rules = css.replace(/\/\*[\s\S]*?\*\//g, "");
     const lit = [...rules.matchAll(/([^{}]+)\{([^}]*background:\s*var\(--elepe-color-mist\)[^}]*)\}/g)];
 
     expect(lit.map(([, selector]) => selector?.trim())).toEqual([
       '.settings__toggle[aria-checked="true"]',
+      ".settings__toggle--new",
     ]);
   });
 
