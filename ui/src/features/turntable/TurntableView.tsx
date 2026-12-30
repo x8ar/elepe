@@ -63,6 +63,8 @@ export interface TurntableViewProps {
   onDrop: () => void | Promise<unknown>;
   onChooseSide: (side: number) => void;
   onChooseTrack: (track: number) => void;
+  /** Shows an album on Spotify, in the browser, from the back of its sleeve. */
+  onOpenSpotify?: (albumId: string) => Promise<void>;
   onLift: () => void | Promise<unknown>;
   onFlip: () => void;
   /** Puts the record back. The promise of the command, if it returns it, is what the wait of the lines listens to. */
@@ -540,6 +542,7 @@ export function TurntableView(props: TurntableViewProps) {
             onChooseSide={props.onChooseSide}
             onChooseTrack={props.onChooseTrack}
             onClose={closeSleeve}
+            onOpenSpotify={props.onOpenSpotify}
           />
         )}
       </ActionsSlot.Provider>

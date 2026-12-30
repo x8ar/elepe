@@ -1,0 +1,21 @@
+/* Spotify's logo at the right end of a key row (--px is one art pixel in device pixels). It is printed:
+   no face, no edge, and nothing changes its colour. The button is as tall as the row, so it is easy to press. */
+.spotify-mark {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  align-items: center;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+/* The one drawing that is not pixel art: it is scaled smoothly, as Spotify's rules ask. */
+.spotify-mark img {
+  display: block;
+  width: calc(var(--mark-h) * var(--mark-ratio) * var(--px, 1px));
+  height: calc(var(--mark-h) * var(--px, 1px));
+  image-rendering: auto;
+}

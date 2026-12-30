@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import type { AlbumSidesView } from "../../ipc/bindings/AlbumSidesView";
@@ -40,7 +40,7 @@ const album = (a: number, b: number): AlbumSidesView => ({
 
 function setup(
   sides: AlbumSidesView,
-  over: { value?: TextMetricsValue; put?: boolean } = {},
+  over: { value?: TextMetricsValue; put?: boolean; onOpenSpotify?: (albumId: string) => Promise<void> } = {},
 ) {
   const onClose = vi.fn();
   const onPutOnTurntable = vi.fn();
@@ -51,6 +51,7 @@ function setup(
         state={state}
         onClose={onClose}
         onPutOnTurntable={over.put === false ? undefined : onPutOnTurntable}
+        onOpenSpotify={over.onOpenSpotify}
       />
     </TextMetricsContext.Provider>,
   );
@@ -175,5 +176,53 @@ describe("SleeveView", () => {
     const [heading] = screen.getAllByRole("heading", { name: /side a/i });
     expect(heading!.textContent).toBe("Side A 13:20");
     expect(heading).toHaveAccessibleName("Side A 13:20");
+  });
+});
+
+describe("Spotify's logo on the open sleeve", () => {
+  const MARK = { name: "Open Spotify" };
+
+  it("is the last of the key row and opens this album", async () => {
+    const onOpenSpotify = vi.fn(() => Promise.resolve());
+    setup(album(2, 2), { onOpenSpotify });
+
+    const mark = screen.getByRole("button", MARK);
+    expect(mark.parentElement).toHaveClass("sleeve__keys");
+    expect(mark.parentElement!.lastElementChild).toBe(mark);
+    // White, on the dark panel.
+    expect(mark.querySelector("img")!.src).toContain("logo-white");
+    await userEvent.click(mark);
+
+    expect(onOpenSpotify).toHaveBeenCalledExactlyOnceWith("a1");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("tells of a browser that did not open in the line of the artists, until the next press", async () => {
+    const answers = [() => Promise.reject(new Error("x")), () => new Promise<void>(() => undefined)];
+    setup(album(2, 2), { onOpenSpotify: () => answers.shift()!() });
+
+    await userEvent.click(screen.getByRole("button", MARK));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The browser did not open");
+    expect(document.querySelector(".sleeve__artists .error-text")).toHaveTextContent("The browser did not open");
+    expect(screen.queryByRole("group", { name: "First Artist, Second Artist" })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", MARK));
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "First Artist, Second Artist" })).toBeInTheDocument();
+  });
+
+  it("does not let an older failure speak over a newer press", async () => {
+    let fail: (error: Error) => void = () => undefined;
+    const answers = [new Promise<void>((_, reject) => (fail = reject)), Promise.resolve()];
+    setup(album(2, 2), { onOpenSpotify: () => answers.shift()! });
+    const mark = screen.getByRole("button", MARK);
+
+    await userEvent.click(mark);
+    await userEvent.click(mark);
+    await act(async () => fail(new Error("late")));
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

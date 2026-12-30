@@ -118,6 +118,7 @@ fn the_webview_may_call_exactly_the_app_commands_besides_window_controls() {
             "allow-screen-ready",
             "allow-shelf-list",
             "allow-shelf-sync",
+            "allow-spotify-album-open",
             "allow-spotify-dashboard-open",
             "allow-turntable-choose-side",
             "allow-turntable-choose-track",

@@ -57,6 +57,20 @@ afterEach(() => {
 });
 
 describe("ShelfContainer", () => {
+  it("asks the backend for the open album's page on Spotify", async () => {
+    const asked: unknown[] = [];
+    backend((command, payload) => {
+      if (command === "spotify_album_open") return void asked.push(payload);
+      return command === "album_sides" ? sides : fresh;
+    });
+    render(<ShelfContainer />);
+
+    await userEvent.click(await screen.findByRole("button", { name: /open the sleeve of alpha/i }));
+    await userEvent.click(await screen.findByRole("button", { name: "Open Spotify" }));
+
+    expect(asked).toEqual([{ albumId: "a1" }]);
+  });
+
   it("shows the cached shelf, then the refreshed one", async () => {
     const commands = backend((command) => (command === "shelf_list" ? cached : fresh));
 

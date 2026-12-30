@@ -10,7 +10,8 @@
 //! `preferences_set`, `window_sizes`), the
 //! listening history (`history_recent`, `history_albums`), the log folder
 //! (`log_folder_open`), Spotify's page for developers
-//! (`spotify_dashboard_open`), the notes of this version on GitHub
+//! (`spotify_dashboard_open`) and the page of an album
+//! (`spotify_album_open`), the notes of this version on GitHub
 //! (`release_notes_open`), what the screen says about itself
 //! (`screen_ready`, `screen_failed`) and updates (`update_state`,
 //! `update_check`, `update_start`, `update_not_now`, `update_skip`,
@@ -345,6 +346,7 @@ pub fn run() {
             auth::auth_login_cancel,
             auth::auth_logout,
             commands::spotify_pages::spotify_dashboard_open,
+            commands::spotify_pages::spotify_album_open,
             commands::release_page::release_notes_open,
             shelf::shelf_list,
             shelf::shelf_sync,
