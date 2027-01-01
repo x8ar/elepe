@@ -37,11 +37,16 @@ pub fn source_for<R: Runtime>(app: &AppHandle<R>, identity: Identity) -> Option<
     source
 }
 
-fn release_source<R: Runtime>(app: &AppHandle<R>) -> Option<Source> {
-    let listening = Listening {
+/// The turntable and its recorder, once both are managed.
+pub fn listening<R: Runtime>(app: &AppHandle<R>) -> Option<Listening> {
+    Some(Listening {
         driver: app.try_state::<TurntableService>()?.driver(),
         history: app.try_state::<Arc<RecorderSink>>()?.inner().clone(),
-    };
+    })
+}
+
+fn release_source<R: Runtime>(app: &AppHandle<R>) -> Option<Source> {
+    let listening = listening(app)?;
     // The error goes nowhere: it can quote the settings.
     app.plugin(tauri_plugin_updater::Builder::new().build())
         .ok()?;

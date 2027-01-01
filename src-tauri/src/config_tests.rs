@@ -104,6 +104,7 @@ fn the_webview_may_call_exactly_the_app_commands_besides_window_controls() {
         app_permissions,
         [
             "allow-album-sides",
+            "allow-auth-delete-everything",
             "allow-auth-login",
             "allow-auth-login-cancel",
             "allow-auth-logout",

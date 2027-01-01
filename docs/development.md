@@ -118,6 +118,18 @@ Both copies drive the same Spotify player, so do not play from both at once.
 
 Elepé 1.0.0 kept its files in `%APPDATA%\dev.elepe.app`. Newer builds do not read, move or delete that folder.
 
+## Logging out and deleting everything
+
+"Log out" in Settings asks what to do. "Keep my shelf" deletes the login and nothing else. "Delete everything" asks again, and then, in this order:
+
+1. The record goes back in its sleeve, also while a side plays, and the history still waiting is written.
+2. Elepé waits up to 10 seconds for the reads of Spotify that would be stored, and holds the next ones back (`StoreGate`).
+3. The copies in `backups` go, then every row of the shelf and the history. The file is rewritten, so that no deleted row can be read in it. A file in `backups` that Elepé did not make stays.
+4. The web view forgets the covers it kept.
+5. The login goes, last. After a failure, or a close half way, the listener is still connected and can ask again.
+
+The Client ID, the display preferences, the update choices, the log and the quota pauses stay. None of them says what was listened to. The folder of 1.0.0 is not touched. A login that Spotify ends deletes nothing.
+
 ## The display preferences
 
 `preferences.json` holds four choices: always on top, the accessible font, the CRT effect and the window size. Each copy of Elepé has its own, in its own folder.

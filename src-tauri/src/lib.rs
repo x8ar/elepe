@@ -2,7 +2,8 @@
 //!
 //! Wires the adapters to `elepe-core` and exposes the narrow IPC surface to
 //! the webview. Today that surface is the Spotify session (`auth_status`,
-//! `auth_login`, `auth_login_cancel`, `auth_logout`), the shelf (`shelf_list`,
+//! `auth_login`, `auth_login_cancel`, `auth_logout`,
+//! `auth_delete_everything`), the shelf (`shelf_list`,
 //! `shelf_sync`, `album_sides`), the turntable (`turntable_state`, `turntable_load`,
 //! `turntable_choose_side`, `turntable_choose_track`, `turntable_drop_needle`,
 //! `turntable_lift_needle`, `turntable_flip`, `turntable_eject`), the volume
@@ -26,7 +27,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use elepe_core::ports::{LibraryPort, PlaybackPort, QuotaPauseRepo, RecentPlaysPort};
+use elepe_core::ports::{
+    LibraryPort, ListenerData, PlaybackPort, QuotaPauseRepo, RecentPlaysPort, ShelfRepo,
+};
 use elepe_spotify::auth::{
     AuthConfig, AuthError, BrowserOpener, ClientIds, KeyringTokenStore, Login, TokenStore,
 };
@@ -41,6 +44,7 @@ use browser::SystemBrowser;
 use client_id::ClientIdStore;
 use commands::auth::{self, AuthService};
 use commands::history::{self, HistoryService};
+use commands::listener_data::{self, ListenerDataService};
 use commands::log::{FileManager, LogFolderService};
 use commands::preferences::PreferencesService;
 use commands::release_page::ReleasePage;
@@ -53,6 +57,7 @@ use preferences::{Preferences, PreferencesFile};
 use runtime::{Poller, RecorderSink, RuntimeClock};
 use screen::{MainWindow, ScreenWatch};
 use start::StartFailure;
+use store_gate::StoreGate;
 use update::service::UpdateService;
 use window::{Fit, FitWindow};
 
@@ -70,6 +75,7 @@ pub mod runtime;
 pub mod screen;
 pub mod start;
 pub mod storage;
+pub mod store_gate;
 pub mod turntable_host;
 pub mod update;
 pub mod window;
@@ -163,6 +169,33 @@ pub fn manage_listening<R: Runtime>(
         turntable_host::start(app, playback, storage.shelf, storage.listens);
     app.manage(turntable);
     app.manage(recorder);
+}
+
+/// Registers the shelf and the check of an album at use, over the session, the
+/// library and the stored `shelf`. What a sync reads is stored inside `gate`.
+fn manage_shelf(
+    app: &AppHandle,
+    auth: Arc<dyn AuthBackend>,
+    library: Arc<dyn LibraryPort>,
+    shelf: Arc<dyn ShelfRepo>,
+    gate: &StoreGate,
+) {
+    app.manage(AlbumCheck::new(
+        library.clone(),
+        shelf.clone(),
+        Arc::new(RuntimeClock::new()),
+    ));
+    app.manage(ShelfService::new(auth, library, shelf).behind(gate.clone()));
+}
+
+/// Registers the deletion of everything about the listener, over the turntable
+/// that [`manage_listening`] wired, whose record it puts back, and the covers
+/// that `window` keeps. Those who store what Spotify says do it inside `gate`.
+fn manage_deletion(window: &WebviewWindow, data: Arc<dyn ListenerData>, gate: StoreGate) {
+    if let Some(listening) = update::listening(window.app_handle()) {
+        let covers = Arc::new(window.clone());
+        window.manage(ListenerDataService::new(data, listening, gate, covers));
+    }
 }
 
 /// Registers the web pages the screen can ask for: the one that the guide's
@@ -313,22 +346,20 @@ pub fn run() {
             // Before the poller, which can be the first to find out where the
             // session stands.
             auth::tell_windows(app.handle());
+            // Shared by those who store what Spotify says and by the deletion.
+            let gate = StoreGate::default();
             // Read-only: copies Spotify's recently-played into the log, once
             // at startup and then every 15 minutes while logged in.
             tauri::async_runtime::spawn(
-                Poller::new(spotify.auth.clone(), spotify.history, storage.plays.clone()).run(),
+                Poller::new(spotify.auth.clone(), spotify.history, storage.plays.clone())
+                    .behind(gate.clone())
+                    .run(),
             );
-            app.manage(AlbumCheck::new(
-                spotify.library.clone(),
-                storage.shelf.clone(),
-                Arc::new(RuntimeClock::new()),
-            ));
-            app.manage(ShelfService::new(
-                spotify.auth,
-                spotify.library,
-                storage.shelf.clone(),
-            ));
+            let shelf = storage.shelf.clone();
+            manage_shelf(app.handle(), spotify.auth, spotify.library, shelf, &gate);
+            let data = storage.data.clone();
             manage_listening(app.handle(), spotify.playback, storage);
+            manage_deletion(&window, data, gate);
             manage_updates(app.handle(), identity, &data_dir);
             // Last: the window stays hidden until the saved always-on-top
             // choice is in force and it has its size and zoom.
@@ -345,6 +376,7 @@ pub fn run() {
             auth::auth_login,
             auth::auth_login_cancel,
             auth::auth_logout,
+            listener_data::auth_delete_everything,
             commands::spotify_pages::spotify_dashboard_open,
             commands::spotify_pages::spotify_album_open,
             commands::release_page::release_notes_open,

@@ -135,6 +135,12 @@ impl AlbumCheck {
         }
     }
 
+    /// Forgets every check, and with them the late answers: what they read is
+    /// from before a deletion. A read under way ends with nobody to keep it.
+    pub(crate) fn forget(&self) {
+        lock(&self.entries).clear();
+    }
+
     /// The check that serves this use: the one under 10 minutes old, or a new
     /// one with its own task.
     fn entry(&self, album_id: &str) -> Arc<Entry> {

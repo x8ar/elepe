@@ -4,10 +4,10 @@ use std::io;
 use std::path::Path;
 use std::sync::Arc;
 
-use elepe_core::ports::{ListenLog, PlayLog, QuotaPauseRepo, ShelfRepo};
+use elepe_core::ports::{ListenLog, ListenerData, PlayLog, QuotaPauseRepo, ShelfRepo};
 use elepe_store::{
-    Database, OpenError, OpenFailure, SqliteListenLog, SqlitePlayLog, SqliteQuotaPauses,
-    SqliteShelf,
+    Database, OpenError, OpenFailure, SqliteListenLog, SqliteListenerData, SqlitePlayLog,
+    SqliteQuotaPauses, SqliteShelf,
 };
 
 /// The database file inside the listener's folder (see
@@ -24,6 +24,8 @@ pub struct Storage {
     pub plays: Arc<dyn PlayLog>,
     /// The quota pauses that outlive a restart.
     pub pauses: Arc<dyn QuotaPauseRepo>,
+    /// All of it but the pauses, to be deleted, with the copies.
+    pub data: Arc<dyn ListenerData>,
 }
 
 /// Opens the database under `dir`. When it cannot be opened it gives the case,
@@ -41,7 +43,8 @@ pub fn open(dir: &Path) -> Result<Storage, OpenFailure> {
         shelf: Arc::new(SqliteShelf::new(db.clone())),
         listens: Arc::new(SqliteListenLog::new(db.clone())),
         plays: Arc::new(SqlitePlayLog::new(db.clone())),
-        pauses: Arc::new(SqliteQuotaPauses::new(db)),
+        pauses: Arc::new(SqliteQuotaPauses::new(db.clone())),
+        data: Arc::new(SqliteListenerData::new(db, &dir.join(DATABASE_FILE))),
     })
 }
 
