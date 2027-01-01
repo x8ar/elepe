@@ -132,7 +132,7 @@ The publisher MUST be `x8ar`. The installed name, which names the install folder
 
 ### Requirement: Product details
 
-The bundle settings MUST carry these details: copyright `Copyright (c) 2026 x8ar`, short description `A retro desktop record player for Spotify`, long description `Whole albums from your Spotify library, one side at a time.`, home page `https://github.com/x8ar/elepe`, and category `Music`.
+The bundle settings MUST carry these details: copyright `Copyright (c) 2027 x8ar`, short description `A retro desktop record player for Spotify`, long description `Whole albums from your Spotify library, one side at a time.`, home page `https://github.com/x8ar/elepe`, and category `Music`.
 
 #### Scenario: Details in the settings
 - GIVEN the bundle settings

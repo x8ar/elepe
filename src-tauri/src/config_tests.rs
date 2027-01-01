@@ -319,7 +319,7 @@ fn the_bundle_carries_the_publisher_and_product_details() {
 
     // The publisher names a registry key: permanent once an installer is out.
     assert_eq!(bundle["publisher"], "x8ar");
-    assert_eq!(bundle["copyright"], "Copyright (c) 2026 x8ar");
+    assert_eq!(bundle["copyright"], "Copyright (c) 2027 x8ar");
     assert_eq!(
         bundle["shortDescription"],
         "A retro desktop record player for Spotify"

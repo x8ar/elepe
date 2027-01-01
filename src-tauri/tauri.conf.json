@@ -33,7 +33,7 @@
     "active": true,
     "targets": ["nsis"],
     "publisher": "x8ar",
-    "copyright": "Copyright (c) 2026 x8ar",
+    "copyright": "Copyright (c) 2027 x8ar",
     "category": "Music",
     "shortDescription": "A retro desktop record player for Spotify",
     "longDescription": "Whole albums from your Spotify library, one side at a time.",
