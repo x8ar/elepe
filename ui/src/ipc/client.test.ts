@@ -3,6 +3,7 @@ import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { sides, snapshot } from "../features/turntable/testFixtures";
 import {
   authApi,
+  elepePagesApi,
   historyApi,
   logApi,
   preferencesApi,
@@ -340,6 +341,20 @@ describe("volumeApi", () => {
 
     expect(failure).toBeInstanceOf(IpcFailure);
     expect((failure as IpcFailure).error.code).toBe("NO_DEVICE");
+  });
+});
+
+describe("elepePagesApi", () => {
+  it("opens the terms of use and the privacy page with no argument: the backend holds the addresses", async () => {
+    const sent = backend(() => null);
+
+    await elepePagesApi.openTerms();
+    await elepePagesApi.openPrivacy();
+
+    expect(sent).toEqual([
+      { command: "terms_of_use_open", payload: {} },
+      { command: "privacy_page_open", payload: {} },
+    ]);
   });
 });
 

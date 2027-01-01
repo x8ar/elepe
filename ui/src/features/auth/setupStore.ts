@@ -3,7 +3,7 @@
  * the latest connection failed. In memory only, and nothing here is ever logged or written: the box may hold a secret pasted by mistake.
  */
 import type { ErrorCode } from "../../ipc/bindings/ErrorCode";
-import { spotifyPagesApi } from "../../ipc/client";
+import { elepePagesApi, spotifyPagesApi } from "../../ipc/client";
 import type { AuthViewState } from "./authState";
 import type { AuthStore, LoginEnd } from "./authStore";
 import { copyText } from "./clipboard";
@@ -29,9 +29,14 @@ export interface SetupState {
    * good, so the session's unknown ID must not be told as "no longer known".
    */
   neverWorked: boolean;
+  /**
+   * The listener agreed to the terms of use, which comes before the guide. Not written anywhere: a copy that has a
+   * Client ID got it after this, and one that has none asks again.
+   */
+  agreed: boolean;
   /** How the latest Copy of the open page went. */
   copied: "yes" | "no" | null;
-  /** The browser did not open Spotify's page, so the page shows its address. */
+  /** The browser did not open a page. For Spotify's, the page then shows its address. */
   noBrowser: boolean;
   /** How many times in a row it did not, on this page, so that each one is told. */
   refusals: number;
@@ -43,6 +48,7 @@ export const emptySetup: SetupState = {
   text: "",
   failure: null,
   neverWorked: false,
+  agreed: false,
   copied: null,
   noBrowser: false,
   refusals: 0,
@@ -65,11 +71,13 @@ export function clientIdRow(session: AuthViewState["kind"], recordOn: boolean): 
 /** What the keys of the guide reach outside the app. */
 export interface GuideActions {
   openDashboard(): Promise<void>;
+  openTerms(): Promise<void>;
+  openPrivacy(): Promise<void>;
   /** Writes on the clipboard, and says whether it worked. */
   copy(text: string): Promise<boolean>;
 }
 
-const OUTSIDE: GuideActions = { openDashboard: spotifyPagesApi.openDashboard, copy: copyText };
+const OUTSIDE: GuideActions = { ...elepePagesApi, openDashboard: spotifyPagesApi.openDashboard, copy: copyText };
 
 /** The guide in order: each page's forward key leads to the next one, and its Back to the one before. */
 const GUIDE: SetupPage[] = ["start", "step-1", "step-2", "step-3", "step-4", "box"];
@@ -78,13 +86,19 @@ const GUIDE: SetupPage[] = ["start", "step-1", "step-2", "step-3", "step-4", "bo
 export interface SetupStore {
   getState(): SetupState;
   subscribe(listener: () => void): () => void;
+  /** Opens the terms of use in the browser. */
+  openTerms(): Promise<void>;
+  /** Opens the privacy page in the browser. */
+  openPrivacy(): Promise<void>;
+  /** "I agree": the guide can start. */
+  agree(): void;
   /** The start page, for a listener who has to set up again. */
   openStart(): void;
   /** The forward key of the start page and of steps 1 to 4. */
   next(): void;
   /** "I have a Client ID": step 5 straight from the start page. */
   haveId(): void;
-  /** The box as a change of Client ID, from Settings. */
+  /** The box as a change of Client ID, from Settings. With no Client ID, only for a listener who agreed. */
   openChange(): void;
   /** Goes back one page, or leaves the open page, and changes nothing else. */
   back(): void;
@@ -120,11 +134,24 @@ export function createSetupStore(
   const reset = () => {
     if (state !== emptySetup) set(emptySetup);
   };
-  /** No page, no failure and no text. What was learned of the ID stays. */
-  const leave = () => set({ ...emptySetup, neverWorked: state.neverWorked });
+  /** Nothing open. What was learned of the ID and the agreement stay. */
+  const blank = (): SetupState => ({ ...emptySetup, neverWorked: state.neverWorked, agreed: state.agreed });
+  /** No page, no failure and no text. */
+  const leave = () => set(blank());
   /** Opens a page with an empty box and no failure. */
   const open = (page: SetupPage, from: BoxFrom = "session") =>
-    set({ ...emptySetup, neverWorked: state.neverWorked, page, from });
+    set({ ...blank(), page, from });
+  /** Opens a page in the browser, and says on the one that shows when it did not open. */
+  const browse = async (openIt: () => Promise<void>) => {
+    const at = visit;
+    try {
+      await openIt();
+      // A page that opens clears the failure, and with it what was copied of it.
+      if (at === visit && state.noBrowser) set({ ...state, noBrowser: false, refusals: 0, copied: null });
+    } catch {
+      if (at === visit) set({ ...state, noBrowser: true, refusals: state.refusals + 1, copied: null });
+    }
+  };
 
   auth.subscribe(() => {
     if (auth.getState().kind === "connected") reset();
@@ -142,9 +169,9 @@ export function createSetupStore(
         set({ ...state, text: refused ? "" : state.text, failure: code });
       } else if (code === "CLIENT_ID_UNKNOWN" && (state.neverWorked || !end.worked)) {
         // No ID was entered, and this one never worked: the box says that Spotify does not know it, and takes another.
-        set({ ...emptySetup, page: "box", failure: code, neverWorked: true });
+        set({ ...blank(), page: "box", failure: code, neverWorked: true });
       } else if (code === "MISSING_CLIENT_ID") leave();
-      else set({ ...emptySetup, neverWorked: state.neverWorked, failure: code });
+      else set({ ...blank(), failure: code });
     }
   };
 
@@ -153,6 +180,13 @@ export function createSetupStore(
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    openTerms: () => browse(outside.openTerms),
+    openPrivacy: () => browse(outside.openPrivacy),
+    agree() {
+      // The page changes though none is open, so a browser that fails late is not told on the next one.
+      visit += 1;
+      set({ ...blank(), agreed: true });
     },
     openStart: () => open("start"),
     next() {
@@ -163,7 +197,10 @@ export function createSetupStore(
       if (page) open(page, page === "box" ? "step-4" : "session");
     },
     haveId: () => open("box", "start"),
-    openChange: () => open("box", "settings"),
+    openChange() {
+      if (auth.getState().kind === "missing_client_id" && !state.agreed) leave();
+      else open("box", "settings");
+    },
     back() {
       const { page, from } = state;
       if (page === "box" && (from === "start" || from === "step-4")) return open(from);
@@ -186,16 +223,7 @@ export function createSetupStore(
         set(before);
       }
     },
-    async openPage() {
-      const at = visit;
-      try {
-        await outside.openDashboard();
-        // A page that opens clears the failure, and with it what was copied of it.
-        if (at === visit && state.noBrowser) set({ ...state, noBrowser: false, refusals: 0, copied: null });
-      } catch {
-        if (at === visit) set({ ...state, noBrowser: true, refusals: state.refusals + 1, copied: null });
-      }
-    },
+    openPage: () => browse(outside.openDashboard),
     async copy() {
       const at = visit;
       const { noBrowser } = state;

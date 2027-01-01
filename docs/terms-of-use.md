@@ -1,6 +1,6 @@
 # Terms of use
 
-Between you and x8ar, the maker of Elepé. Last changed: 2027-01-01. By connecting Elepé to Spotify you agree to them.
+Between you and x8ar, the maker of Elepé. Last changed: 2027-01-01. By pressing "I agree" in Elepé you agree to them.
 
 1. **Elepé's own code is free.** You may use, change and share it under the [MIT License](../LICENSE). Nothing here takes any of those rights away.
 2. **What belongs to Spotify is not part of that licence.** That is the Spotify Platform, the Spotify Service and Spotify Content, which includes its music, covers, titles, name and logo. You use them under your own agreement with Spotify.

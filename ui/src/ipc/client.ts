@@ -90,6 +90,12 @@ export const historyApi = {
   albums: () => call<HeardAlbumView[]>("history_albums"),
 };
 
+/** Elepé's own pages on GitHub. The backend holds the addresses: nothing here names one. */
+export const elepePagesApi = {
+  openTerms: () => call<void>("terms_of_use_open"),
+  openPrivacy: () => call<void>("privacy_page_open"),
+};
+
 /** Spotify's pages. The backend holds the address: nothing here names one. */
 export const spotifyPagesApi = {
   openDashboard: () => call<void>("spotify_dashboard_open"),

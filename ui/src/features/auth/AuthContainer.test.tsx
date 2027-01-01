@@ -80,13 +80,36 @@ describe("AuthContainer", () => {
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
-  it("shows the start page of the guide for a missing client ID reported by the backend", async () => {
-    backend(() => snapshot("missing_client_id"));
+  it("asks a listener with no Client ID to agree, and then shows the start page of the guide", async () => {
+    const user = userEvent.setup();
+    const commands = backend((command) => (command === "auth_status" ? snapshot("missing_client_id") : null));
 
     render(<AuthContainer />);
 
-    expect(await screen.findByRole("heading", { name: "Welcome to Elepé" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Before you start" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /start|client id/i })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Terms of use" }));
+    await user.click(screen.getByRole("button", { name: "Privacy" }));
+    expect(commands).toEqual(["auth_status", "terms_of_use_open", "privacy_page_open"]);
+    await user.click(screen.getByRole("button", { name: "I agree" }));
+    expect(screen.getByRole("heading", { name: "Welcome to Elepé" })).toHaveFocus();
     expect(screen.getByRole("button", { name: "I have a Client ID" })).toBeInTheDocument();
+  });
+
+  it("says that the browser did not open the terms, and the listener can still go on", async () => {
+    const user = userEvent.setup();
+    backend((command) => {
+      if (command === "auth_status") return snapshot("missing_client_id");
+      throw { code: "BROWSER_UNAVAILABLE", message: "No.", retryable: true };
+    });
+    render(<AuthContainer />);
+
+    await user.click(await screen.findByRole("button", { name: "Terms of use" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your browser did not open. Open it, then try again.");
+    await user.click(screen.getByRole("button", { name: "I agree" }));
+    expect(screen.getByRole("heading", { name: "Welcome to Elepé" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("connect: waits for the browser, then the gate goes away", async () => {
@@ -325,7 +348,8 @@ describe("AuthContainer with the box", () => {
   }
 
   const open = async (user: ReturnType<typeof userEvent.setup>) => {
-    await user.click(await screen.findByRole("button", { name: "I have a Client ID" }));
+    await user.click(await screen.findByRole("button", { name: "I agree" }));
+    await user.click(screen.getByRole("button", { name: "I have a Client ID" }));
     await user.click(box());
   };
 
@@ -460,8 +484,13 @@ describe("AuthContainer with the box", () => {
       { shouldMockEvents: true },
     );
     render(<AuthContainer />);
-    await screen.findByRole("button", { name: "I have a Client ID" });
+    await screen.findByRole("button", { name: "I agree" });
 
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("heading", { name: "Welcome to Elepé" })).toHaveFocus();
     await user.tab();
     await user.tab();
     await user.keyboard("{Enter}");

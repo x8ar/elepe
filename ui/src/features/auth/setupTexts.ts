@@ -31,6 +31,9 @@ export const KEYS = {
   open: "Open the page",
   copy: "Copy",
   help: "Spotify shows an error",
+  terms: "Terms of use",
+  privacy: "Privacy",
+  agree: "I agree",
 } as const;
 
 /** The texts that a copy key puts on the clipboard, as the rows they are shown on: the clipboard gets one line. */
@@ -53,6 +56,15 @@ export interface GuideText {
   /** A second paragraph, apart from the first. */
   note?: string;
 }
+
+/** Before the guide: what the listener agrees to, as approved on 2027-01-01. Its keys open both pages in the browser. */
+export const TERMS_PAGE: GuideText = {
+  heading: "Before you start",
+  body: "These two pages say how you may use Elepé and what it keeps.",
+};
+
+/** Takes the place of that text when the browser did not open. */
+export const TERMS_NO_BROWSER = "Your browser did not open. Open it, then try again.";
 
 export const START_PAGE: GuideText = {
   heading: "Welcome to Elepé",

@@ -21,6 +21,8 @@ import {
   REDIRECT_ADDRESS,
   START_PAGE,
   STEP_PAGES,
+  TERMS_NO_BROWSER,
+  TERMS_PAGE,
   type Lit,
   type SetupText,
 } from "./setupTexts";
@@ -42,6 +44,8 @@ export type Screen =
   | { kind: "loading" }
   | { kind: "checking" }
   | { kind: "waiting" }
+  /** What the listener agrees to before the guide. `again` counts the times the browser did not open after the first. */
+  | { kind: "terms"; noBrowser?: boolean; again?: number }
   /** The guide: its start page and steps 1 to 4. */
   | { kind: "start" }
   /** Only step 1 has the key that opens Spotify's page, so only it can be in `noBrowser`. */
@@ -99,18 +103,33 @@ export function screenFor(session: AuthViewState, setup: SetupState): Screen | n
     case "unknown_client_id":
       return { kind: setup.neverWorked ? "connect" : "unknown_client_id" };
     case "missing_client_id":
-      return { kind: "start" };
+      return setup.agreed ? { kind: "start" } : { kind: "terms", ...tried(setup, true) };
     default:
       return { kind: session.kind };
   }
 }
 
 /**
- * A key of a page: its words, and what pressing it does. `back`, `next`, `haveId`, `cancel` and `help` move or leave.
+ * A key of a page: its words, and what pressing it does. `back`, `next`, `haveId`, `cancel`, `help` and `agree`
+ * move or leave.
  */
 export interface ScreenKey {
   label: string;
-  does: "connect" | "status" | "logout" | "setUpAgain" | "open" | "copy" | "back" | "next" | "haveId" | "cancel" | "help";
+  does:
+    | "connect"
+    | "status"
+    | "logout"
+    | "setUpAgain"
+    | "open"
+    | "terms"
+    | "privacy"
+    | "copy"
+    | "back"
+    | "next"
+    | "haveId"
+    | "cancel"
+    | "help"
+    | "agree";
 }
 
 export interface ScreenPage {
@@ -224,6 +243,21 @@ export function pageFor(screen: Screen): ScreenPage {
       return waits(CONNECTION_PAGES.checking);
     case "waiting":
       return { ...waits(CONNECTION_PAGES.waiting), keys: [{ label: KEYS.help, does: "help" }] };
+    case "terms": {
+      const { noBrowser = false, again } = screen;
+      return {
+        heading: TERMS_PAGE.heading,
+        body: noBrowser ? TERMS_NO_BROWSER : TERMS_PAGE.body,
+        band: noBrowser,
+        announce: noBrowser ? "alert" : null,
+        again,
+        keys: [
+          { label: KEYS.terms, does: "terms" },
+          { label: KEYS.privacy, does: "privacy" },
+        ],
+        foot: { right: [{ label: KEYS.agree, does: "agree" }] },
+      };
+    }
     case "start":
       return {
         ...START_PAGE,

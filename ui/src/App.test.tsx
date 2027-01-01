@@ -673,11 +673,11 @@ describe("App with the box for the Client ID", () => {
 
   const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Client ID" });
 
-  it("a first start shows the start page in place of the shelf, with nothing played", async () => {
+  it("a first start shows what to agree to in place of the shelf, with nothing played", async () => {
     const commands = noClientId();
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: "Welcome to Elepé" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Before you start" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /alpha/i })).not.toBeInTheDocument();
     expect(commands.filter((command) => /^turntable_(?!state)/.test(command))).toEqual([]);
     expect(commands).not.toContain("auth_login");
@@ -688,7 +688,8 @@ describe("App with the box for the Client ID", () => {
     const user = userEvent.setup();
     noClientId();
     render(<App />);
-    await user.click(await screen.findByRole("button", { name: "Start" }));
+    await user.click(await screen.findByRole("button", { name: "I agree" }));
+    await user.click(screen.getByRole("button", { name: "Start" }));
     for (let step = 1; step < 4; step += 1) await user.click(screen.getByRole("button", { name: "Next" }));
 
     await act(() => {
@@ -706,7 +707,8 @@ describe("App with the box for the Client ID", () => {
     const user = userEvent.setup();
     noClientId();
     render(<App />);
-    await user.click(await screen.findByRole("button", { name: "I have a Client ID" }));
+    await user.click(await screen.findByRole("button", { name: "I agree" }));
+    await user.click(screen.getByRole("button", { name: "I have a Client ID" }));
     await user.click(box());
     await user.paste(ID);
 
@@ -723,7 +725,8 @@ describe("App with the box for the Client ID", () => {
     const user = userEvent.setup();
     const commands = noClientId();
     const { container } = render(<App />);
-    await user.click(await screen.findByRole("button", { name: "I have a Client ID" }));
+    await user.click(await screen.findByRole("button", { name: "I agree" }));
+    await user.click(screen.getByRole("button", { name: "I have a Client ID" }));
     await user.click(box());
     await user.paste(ID);
 

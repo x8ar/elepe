@@ -94,7 +94,7 @@ flowchart LR
 
 ### Set up Spotify
 
-Spotify asks each listener to register once. It takes a few minutes and needs Spotify Premium. Elepé shows these steps the first time you open it: press **Start**. If you already have a Client ID, press **I have a Client ID** and go to step 5.
+Spotify asks each listener to register once. It takes a few minutes and needs Spotify Premium. Elepé shows these steps the first time you open it: press **I agree**, after the [terms of use](docs/terms-of-use.md) and the [privacy page](docs/privacy.md), and then **Start**. If you already have a Client ID, press **I have a Client ID** and go to step 5.
 
 1. Press **Open the page**, log in and press "Create app". Accept Spotify's terms if it asks.
 2. Name it `Elepe`. Any description will do. The name has no accent on purpose.

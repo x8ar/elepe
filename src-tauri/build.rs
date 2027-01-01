@@ -17,6 +17,8 @@ const COMMANDS: &[&str] = &[
     "spotify_dashboard_open",
     "spotify_album_open",
     "release_notes_open",
+    "terms_of_use_open",
+    "privacy_page_open",
     "shelf_list",
     "shelf_sync",
     "album_sides",

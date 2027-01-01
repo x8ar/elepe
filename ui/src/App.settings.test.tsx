@@ -274,6 +274,21 @@ describe("App and the Spotify Client ID row", () => {
       await new Promise<void>((done) => setTimeout(done, 0));
     });
 
+  it("with no Client ID, leads to what the listener has to agree to first, and not to the box", async () => {
+    const user = userEvent.setup();
+    session({ state: "missing_client_id" });
+    render(<App />);
+    await screen.findByRole("heading", { name: "Before you start" });
+    await openSettings(user);
+
+    await user.click(row());
+
+    expect(panel()).toBeNull();
+    expect(screen.getByRole("heading", { name: "Before you start" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
   it.each([
     ["never connected", { state: "logged_out", ended: false }, "Connect to Spotify"],
     ["an ended login", { state: "logged_out", ended: true }, "Connect again"],
@@ -285,6 +300,9 @@ describe("App and the Spotify Client ID row", () => {
       const user = userEvent.setup();
       const commands = session(answer);
       render(<App />);
+      if (answer.state === "missing_client_id") {
+        await user.click(await screen.findByRole("button", { name: "I agree" }));
+      }
       await screen.findByRole("heading", { name: heading });
       await openSettings(user);
 

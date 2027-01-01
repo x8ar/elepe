@@ -17,7 +17,7 @@ Tests: `cargo test --workspace --all-features --locked`, `pnpm -C ui test`, and 
   - No row can be read in the file afterwards, and the covers the web view kept go too.
   - The Client ID, the display preferences, the update choices, the log and the quota pauses stay.
 - **S7. Privacy and terms of use.** A page on GitHub, to be read before installing, linked from the release and from the app: what is kept, that GitHub sees the IP address when Elepé looks for updates, and Spotify when it loads covers.
-- **S8. Terms of use.** A page of its own, apart from `LICENSE`, which stays plain MIT: the minimum that section V of Spotify's terms asks for. The listener agrees to it before connecting. How the app asks for that needs the maintainer's approval before any code.
+- **S8. Terms of use.** A page of its own, apart from `LICENSE`, which stays plain MIT: the minimum that section V of Spotify's terms asks for. The listener agrees to it before connecting. The app asks on a page before the guide, "Before you start", with a key for each text and "I agree". It shows while there is no Client ID and nobody agreed since the start; nothing is written. "Spotify Client ID" in Settings does not go around it. A browser that does not open is told there, and does not stop the listener.
 
 Known and accepted by the maintainer or still open:
 - The logo is only on the sleeve, so covers are also seen without it (their choice, 2026-12-30).
@@ -38,7 +38,11 @@ Known and accepted by the maintainer or still open:
   - [x] c. The page.
   - [x] d. An independent verifier over the three.
   - [x] e. USER: live look on the development copy, and a deletion there.
-- [ ] **T6** (S7) Read the clauses of the Terms word for word against the MIT licence, then the texts.
+- [x] **T6** (S7) Read the clauses of the Terms word for word against the MIT licence, then the texts.
+- [ ] **T7** (S8) The page before the guide, in one pull request with the texts of T6.
+  - [x] a. Drawings, for approval.
+  - [x] b. The page, and the command that opens both texts.
+  - [ ] c. USER: live look on the development copy, with no Client ID. The two links answer only once the texts are in `main`.
 
 ## Log
 
@@ -63,3 +67,5 @@ Known and accepted by the maintainer or still open:
 - Known: at 1x, only used on a screen that fits nothing larger, the row on the back of the sleeve is wider than the card when the tracks are paged.
 - Read at the source on 2026-12-30: the [design rules](https://developer.spotify.com/documentation/design) ask for 70 px for the logo and 21 px for the icon, black on light and white on dark, and allow "Open Spotify" as the words of a link.
 - 2027-01-01, T6, the clauses, read in full in the Developer Terms of 2026-12-08, with their appendix, and in the Policy. MIT does not collide: it covers Elepé's code, and what Spotify forbids is about its own platform, service, content and marks. Those rights cannot be sublicensed, so the README now says that the logo and the covers are outside the licence. New against the exploration: the agreement that users must accept (S8), and the encryption at rest.
+- 2027-01-01, maintainer, on the two texts: "Dale, apruebo". On the drawings, in `C:/Users/Arnia/elepe-aside/terms-prototypes/`: "Prefiero la B", a page of its own, for its look.
+- 2027-01-01, T7b written, tests first. The real page matches the drawing at 2x, 3x and 4x in both fonts, except that its keys are 1 to 8 px wider, as the app rounds them to its grid. The terms now say "By pressing I agree" in place of "By connecting". Installed copies hold both addresses, so neither file can ever be moved; a test watches it.
