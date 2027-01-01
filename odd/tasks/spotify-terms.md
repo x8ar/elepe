@@ -39,10 +39,10 @@ Known and accepted by the maintainer or still open:
   - [x] d. An independent verifier over the three.
   - [x] e. USER: live look on the development copy, and a deletion there.
 - [x] **T6** (S7) Read the clauses of the Terms word for word against the MIT licence, then the texts.
-- [ ] **T7** (S8) The page before the guide, in one pull request with the texts of T6.
+- [x] **T7** (S8) The page before the guide, in one pull request with the texts of T6.
   - [x] a. Drawings, for approval.
   - [x] b. The page, and the command that opens both texts.
-  - [ ] c. USER: live look on the development copy, with no Client ID. The two links answer only once the texts are in `main`.
+  - [x] c. USER: live look on the development copy, with no Client ID. The two links answer only once the texts are in `main`.
 
 ## Log
 
@@ -69,3 +69,4 @@ Known and accepted by the maintainer or still open:
 - 2027-01-01, T6, the clauses, read in full in the Developer Terms of 2026-12-08, with their appendix, and in the Policy. MIT does not collide: it covers Elepé's code, and what Spotify forbids is about its own platform, service, content and marks. Those rights cannot be sublicensed, so the README now says that the logo and the covers are outside the licence. New against the exploration: the agreement that users must accept (S8), and the encryption at rest.
 - 2027-01-01, maintainer, on the two texts: "Dale, apruebo". On the drawings, in `C:/Users/Arnia/elepe-aside/terms-prototypes/`: "Prefiero la B", a page of its own, for its look.
 - 2027-01-01, T7b written, tests first. The real page matches the drawing at 2x, 3x and 4x in both fonts, except that its keys are 1 to 8 px wider, as the app rounds them to its grid. The terms now say "By pressing I agree" in place of "By connecting". Installed copies hold both addresses, so neither file can ever be moved; a test watches it.
+- 2027-01-01, T7c, maintainer, on the real Elepé: "Lo veo bien. [...] El resto lo veo bien". They also propose Elepé's logo on "Welcome to Elepé". It is a change of its own, with drawings first.
