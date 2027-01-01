@@ -35,7 +35,7 @@ export function AuthView({ screen, text, onType, onKey }: AuthViewProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
   const previous = useRef(heading);
-  const keyNames = (page?.keys ?? []).map(({ label }) => label).join();
+  const keyNames = [...(page?.keys ?? []), ...(page?.second ?? [])].map(({ label }) => label).join();
 
   // The key that was just used usually disappears with the page. Moving focus to
   // the new heading keeps keyboard and screen reader users in place instead of
@@ -74,8 +74,8 @@ export function AuthView({ screen, text, onType, onKey }: AuthViewProps) {
   }, [leaves, onKey]);
 
   if (!screen || !page) return null;
-  const button = ({ label, does }: ScreenKey) => (
-    <PixelButton key={label} onClick={() => onKey(does)}>
+  const button = ({ label, does, main }: ScreenKey) => (
+    <PixelButton key={label} data-main={main} onClick={() => onKey(does)}>
       {label}
     </PixelButton>
   );
@@ -117,6 +117,7 @@ export function AuthView({ screen, text, onType, onKey }: AuthViewProps) {
           {alone && copied}
         </div>
       )}
+      {page.second && <div className="auth__row">{page.second.map(button)}</div>}
       {!alone && copied}
       {page.lit && <SpotifySketch lit={page.lit} />}
       {page.foot && (

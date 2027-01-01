@@ -33,8 +33,8 @@ const SETUPS: SetupState[] = [
 ];
 
 const keys = (screen: Screen): ScreenKey[] => {
-  const { keys = [], foot } = pageFor(screen);
-  return [...keys, foot?.left, ...(foot?.right ?? [])].filter((one) => one !== undefined);
+  const { keys = [], second = [], foot } = pageFor(screen);
+  return [...keys, ...second, foot?.left, ...(foot?.right ?? [])].filter((one) => one !== undefined);
 };
 /** The keys that act, against those that move between pages or leave. */
 const MOVES = ["back", "next", "haveId", "cancel", "help", "agree"];
@@ -112,9 +112,9 @@ describe("the page before the guide", () => {
         { label: "Terms of use", does: "terms" },
         { label: "Privacy", does: "privacy" },
       ],
-      foot: { right: [{ label: "I agree", does: "agree" }] },
+      second: [{ label: "I agree", does: "agree", main: true }],
     });
-    expect(pageFor({ kind: "terms" }).foot?.left).toBeUndefined();
+    expect(pageFor({ kind: "terms" }).foot).toBeUndefined();
   });
 
   it("tells a browser that does not open in the place of its text, every time, with the same keys", () => {
@@ -127,6 +127,7 @@ describe("the page before the guide", () => {
       announce: "alert",
     });
     expect(pageFor(once).keys).toEqual(pageFor({ kind: "terms" }).keys);
+    expect(pageFor(once).second).toEqual(pageFor({ kind: "terms" }).second);
     expect(pageFor(twice).again).not.toBe(pageFor(once).again);
   });
 });

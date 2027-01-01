@@ -60,6 +60,11 @@ describe("a page of the session screen", () => {
     expect(declarations(".auth .auth__row")).toMatch(/align-items:\s*center/);
   });
 
+  it("keeps a second row of keys as far under the first as two keys of a row are apart", () => {
+    // the 5 between blocks and the 1 under the first row, less 2
+    expect(declarations(".auth .auth__row + .auth__row")).toMatch(new RegExp(`margin-top:\\s*${art(-2)}`));
+  });
+
   it("keeps the keys at one end of the bottom row 4 art px apart", () => {
     expect(declarations(".auth .auth__foot div")).toMatch(/display:\s*flex/);
     expect(declarations(".auth .auth__foot div")).toMatch(new RegExp(`gap:\\s*${art(4)}`));

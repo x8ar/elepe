@@ -362,6 +362,8 @@ describe("every block's wrapLines fits", () => {
     { kind: "connect" },
     { kind: "ended" },
     { kind: "unknown_client_id" },
+    { kind: "terms" },
+    { kind: "terms", noBrowser: true },
     { kind: "start" },
     ...([1, 2, 3, 4] as const).map((step): Screen => ({ kind: "step", step })),
     ...([1, 2] as const).map((page): Screen => ({ kind: "help", page })),
@@ -382,7 +384,7 @@ describe("every block's wrapLines fits", () => {
   ];
 
   /** The height of a page of the session screen, block by block: 5 art px between blocks. */
-  const height = ({ body, band, note, copy, box, keys, lit, foot, logo }: ScreenPage, m: TextMetrics) =>
+  const height = ({ body, band, note, copy, box, keys, second, lit, foot, logo }: ScreenPage, m: TextMetrics) =>
     (logo ? Math.max(m.line, LOGO_ROWS) : m.line) +
     5 +
     // a band takes 3 art px at each side and 2 above and below
@@ -394,6 +396,8 @@ describe("every block's wrapLines fits", () => {
     // the box: two lines and 6 art px
     (box ? 5 + 2 * m.line + 6 : 0) +
     (keys ? 5 + 1 + m.key + 1 : 0) +
+    // a second row of keys, 4 under the first
+    (second ? 4 + m.key : 0) +
     // "Copied" stands under the row when two keys share it
     (copy && keys!.length > 1 ? 5 + m.line : 0) +
     // the drawing: 66, over the bottom keys
@@ -414,6 +418,8 @@ describe("every block's wrapLines fits", () => {
       // the two keys of a row under the text, 4 art px apart
       const under = (page.keys ?? []).reduce((sum, key) => sum + keyWidth(m, key.label) + 4, -4);
       expect(under, name).toBeLessThanOrEqual(WIDTH);
+      const next = (page.second ?? []).reduce((sum, key) => sum + keyWidth(m, key.label) + 4, -4);
+      expect(next, name).toBeLessThanOrEqual(WIDTH);
       // "Copied" stands beside a key that has its row to itself
       if (page.copy && page.keys!.length === 1) expect(under + 4 + m.width("Copied"), name).toBeLessThanOrEqual(WIDTH);
       // a row of the slip is never wrapped
@@ -422,7 +428,7 @@ describe("every block's wrapLines fits", () => {
       const bottom = [page.foot?.left, ...(page.foot?.right ?? [])].filter((key) => key !== undefined);
       const row = bottom.reduce((sum, key) => sum + keyWidth(m, key.label) + 4, -4);
       expect(row, name).toBeLessThanOrEqual(WIDTH);
-      for (const key of [...(page.keys ?? []), ...bottom]) {
+      for (const key of [...(page.keys ?? []), ...(page.second ?? []), ...bottom]) {
         expect(keyWidth(m, key.label), key.label).toBeLessThanOrEqual(WIDTH);
       }
     }

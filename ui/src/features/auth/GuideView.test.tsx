@@ -83,6 +83,24 @@ async function onStep(step: number) {
   return page;
 }
 
+describe("the page before the guide", () => {
+  it("has I agree right under the two texts, and nothing at the bottom", async () => {
+    backend();
+    const { container } = render(<AuthContainer />);
+    await screen.findByRole("button", { name: "I agree" });
+
+    const rows = [...container.querySelectorAll(".auth__row")];
+    expect(rows.map((row) => [...row.children].map((key) => key.textContent))).toEqual([
+      ["Terms of use", "Privacy"],
+      ["I agree"],
+    ]);
+    expect(rows[0]!.nextElementSibling).toBe(rows[1]);
+    // the one that accepts looks unlike the two that open a text
+    expect([...container.querySelectorAll("[data-main]")].map((key) => key.textContent)).toEqual(["I agree"]);
+    expect(container.querySelector(".auth__foot")).toBeNull();
+  });
+});
+
 describe("the start page", () => {
   it("takes the place of the screen of a missing ID, with its two keys, and asks only for the session", async () => {
     const { container, commands } = await start();

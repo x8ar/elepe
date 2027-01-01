@@ -61,6 +61,11 @@
   margin: var(--px, 1px) 0;
 }
 
+/* A second row stands 4 art px under the first, as far as two keys of a row are apart. */
+.auth .auth__row + .auth__row {
+  margin-top: calc(-2 * var(--px, 1px));
+}
+
 /* What leaves at the left, what goes on at the right, 1 art px above the end of the panel. */
 .auth .auth__foot {
   display: flex;
