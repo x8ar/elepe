@@ -31,7 +31,7 @@ describe("LogOutView", () => {
 
     expect(screen.getByRole("heading", { name: "Delete everything?" })).toHaveFocus();
     expect(
-      screen.getByText("Your shelf and history cannot be brought back. Spotify keeps your albums."),
+      screen.getByText("Your shelf and history will be deleted. Spotify keeps your albums and latest plays."),
     ).toBeVisible();
     expect(labels()).toEqual(["Cancel", "Yes, delete", "Close"]);
     expect(screen.getByRole("button", { name: "Cancel" })).toHaveClass("update__lit");
