@@ -135,7 +135,9 @@ The full plan is in [docs/roadmap.md](docs/roadmap.md), and what each version br
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), for Elepé's own code and art. Spotify's logo, and the album covers in the pictures above, belong to their owners and are not covered by it.
+
+Using Elepé with Spotify has its [terms of use](docs/terms-of-use.md). What it keeps and who sees it is in [Privacy](docs/privacy.md).
 
 Elepé is built with the work of others. Their copyright lines and licence texts are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). The installer puts that file and the licence (`LICENSE.txt`) beside the program.
 
