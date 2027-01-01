@@ -205,6 +205,8 @@ describe("setupStore: Copy and Open", () => {
     const copied: string[] = [];
     const setup = createSetupStore(fakeAuth(), {
       openDashboard: () => new Promise<void>((resolve, reject) => opening.push({ resolve, reject })),
+      openTerms: () => Promise.resolve(),
+      openPrivacy: () => Promise.resolve(),
       copy: (text) => {
         copied.push(text);
         return new Promise<boolean>((resolve) => copying.push(resolve));
@@ -400,5 +402,94 @@ describe("what the Client ID row of Settings does", () => {
 
   it("a connection under way is shown", () => {
     expect(clientIdRow("connecting", false)).toBe("connecting");
+  });
+});
+
+describe("setupStore: the page before the guide", () => {
+  /** A store for a copy with no Client ID, whose browser opens or not as `browser` says. */
+  function onTheTerms() {
+    const auth = fakeAuth();
+    auth.set({ kind: "missing_client_id" });
+    const asked: string[] = [];
+    const browser = { opens: true, wait: Promise.resolve() };
+    const open = (page: string) => async () => {
+      asked.push(page);
+      const { opens } = browser;
+      await browser.wait;
+      if (!opens) throw new Error("no browser");
+    };
+    const setup = createSetupStore(auth, {
+      openDashboard: open("dashboard"),
+      openTerms: open("terms"),
+      openPrivacy: open("privacy"),
+      copy: () => Promise.resolve(true),
+    });
+    return { auth, setup, asked, browser };
+  }
+
+  it("opens each page, and neither of them agrees", async () => {
+    const { setup, asked } = onTheTerms();
+
+    await setup.openTerms();
+    await setup.openPrivacy();
+
+    expect(asked).toEqual(["terms", "privacy"]);
+    expect(setup.getState()).toEqual(emptySetup);
+  });
+
+  it("tells each time that the browser did not open, until one page does", async () => {
+    const { setup, browser } = onTheTerms();
+    browser.opens = false;
+
+    await setup.openTerms();
+    expect(setup.getState()).toMatchObject({ noBrowser: true, refusals: 1, agreed: false });
+    await setup.openPrivacy();
+    expect(setup.getState()).toMatchObject({ noBrowser: true, refusals: 2 });
+    browser.opens = true;
+    await setup.openPrivacy();
+
+    expect(setup.getState()).toEqual(emptySetup);
+  });
+
+  it("a browser that fails after I agree changes nothing", async () => {
+    const { setup, browser } = onTheTerms();
+    let end: () => void = () => undefined;
+    browser.opens = false;
+    browser.wait = new Promise<void>((resolve) => (end = resolve));
+    const opening = setup.openTerms();
+
+    setup.agree();
+    end();
+    await opening;
+
+    expect(setup.getState()).toEqual({ ...emptySetup, agreed: true });
+  });
+
+  it("remembers the agreement through the guide, a failure and a cancelled connection", async () => {
+    const { auth, setup } = onTheTerms();
+    setup.agree();
+
+    setup.next();
+    setup.back();
+    setup.back();
+    expect(setup.getState()).toEqual({ ...emptySetup, agreed: true });
+    setup.haveId();
+    await connect(setup, auth, failed("LOGIN_DENIED"));
+    expect(setup.getState().agreed).toBe(true);
+    setup.haveId();
+    await connect(setup, auth, cancelled("waiting"));
+
+    expect(setup.getState()).toEqual({ ...emptySetup, agreed: true });
+  });
+
+  it("Settings does not go around it: the box opens only once the listener agreed", () => {
+    const { setup } = onTheTerms();
+
+    setup.openChange();
+    expect(setup.getState().page).toBeNull();
+    setup.agree();
+    setup.openChange();
+
+    expect(setup.getState()).toMatchObject({ page: "box", from: "settings" });
   });
 });

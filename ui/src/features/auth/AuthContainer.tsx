@@ -40,6 +40,9 @@ export function AuthContainer({ store: provided, setup: providedSetup }: AuthCon
     next: setup.next,
     haveId: setup.haveId,
     open: () => void setup.openPage(),
+    terms: () => void setup.openTerms(),
+    privacy: () => void setup.openPrivacy(),
+    agree: setup.agree,
     copy: () => void setup.copy(),
   };
 

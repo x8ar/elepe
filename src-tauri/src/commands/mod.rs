@@ -6,6 +6,7 @@
 //! serialization test.
 
 pub mod auth;
+pub mod elepe_pages;
 pub mod error;
 pub mod history;
 pub mod listener_data;

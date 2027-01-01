@@ -48,6 +48,11 @@ When a new version has to change how your shelf and history are saved, Elepé fi
 - After an update, a key with an "i" shows what is new, and "Full notes on GitHub" opens the whole list in your browser.
 - "Updates" in Settings shows your version and looks for a new one when you ask. By itself, Elepé asks GitHub when you open it and once a day.
 
+### Your data
+
+- Before the setup, Elepé shows you its [terms of use](docs/terms-of-use.md) and its [privacy page](docs/privacy.md), and asks you to agree.
+- "Log out" now asks what to do with your shelf and history: keep them on this computer, or delete everything. It asks once more before it deletes.
+
 ### Uninstalling
 
 - Uninstalling Elepé keeps your shelf, history, settings and Spotify login, so installing it again brings everything back.

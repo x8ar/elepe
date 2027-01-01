@@ -21,6 +21,7 @@ const SESSIONS: AuthViewState[] = [
 
 const PAGES = [null, "start", "step-1", "step-2", "step-3", "step-4", "box", "help-1", "help-2"] as const;
 const SETUPS: SetupState[] = [
+  ...[false, true].map((noBrowser): SetupState => ({ ...emptySetup, agreed: true, noBrowser })),
   ...PAGES.flatMap((page) =>
     [null, ...ERROR_CODES].map((failure): SetupState => ({ ...emptySetup, page, failure })),
   ),
@@ -36,7 +37,7 @@ const keys = (screen: Screen): ScreenKey[] => {
   return [...keys, foot?.left, ...(foot?.right ?? [])].filter((one) => one !== undefined);
 };
 /** The keys that act, against those that move between pages or leave. */
-const MOVES = ["back", "next", "haveId", "cancel", "help"];
+const MOVES = ["back", "next", "haveId", "cancel", "help", "agree"];
 const noBrowser = (screen: Screen) => screen.kind === "step" && screen.noBrowser;
 const acting = (screen: Screen) => keys(screen).filter(({ does }) => !MOVES.includes(does));
 
@@ -79,7 +80,7 @@ describe("screenFor: the first match wins", () => {
 
   it.each([
     [{ kind: "loading" }, { kind: "loading" }],
-    [{ kind: "missing_client_id" }, { kind: "start" }],
+    [{ kind: "missing_client_id" }, { kind: "terms" }],
     [{ kind: "ended" }, { kind: "ended" }],
     [{ kind: "unknown_client_id" }, { kind: "unknown_client_id" }],
     [{ kind: "logged_out" }, { kind: "connect" }],
@@ -89,6 +90,44 @@ describe("screenFor: the first match wins", () => {
     ],
   ] as const)("or else what the session says: %o", (session, screen) => {
     expect(screenFor(session, emptySetup)).toEqual(screen);
+  });
+});
+
+describe("the page before the guide", () => {
+  it("stays until the listener agrees, and then the start page shows", () => {
+    expect(screenFor({ kind: "missing_client_id" }, emptySetup)).toEqual({ kind: "terms" });
+    expect(screenFor({ kind: "missing_client_id" }, setup({ agreed: true }))).toEqual({ kind: "start" });
+  });
+
+  it("is not for a listener who already has a Client ID", () => {
+    for (const session of SESSIONS.filter(({ kind }) => kind !== "missing_client_id")) {
+      expect(screenFor(session, emptySetup)?.kind, session.kind).not.toBe("terms");
+    }
+  });
+
+  it("opens both pages and goes on only with I agree", () => {
+    expect(pageFor({ kind: "terms" })).toMatchObject({
+      announce: null,
+      keys: [
+        { label: "Terms of use", does: "terms" },
+        { label: "Privacy", does: "privacy" },
+      ],
+      foot: { right: [{ label: "I agree", does: "agree" }] },
+    });
+    expect(pageFor({ kind: "terms" }).foot?.left).toBeUndefined();
+  });
+
+  it("tells a browser that does not open in the place of its text, every time, with the same keys", () => {
+    const once = screenFor({ kind: "missing_client_id" }, setup({ noBrowser: true, refusals: 1 }))!;
+    const twice = screenFor({ kind: "missing_client_id" }, setup({ noBrowser: true, refusals: 2 }))!;
+    expect(pageFor(once)).toMatchObject({
+      heading: "Before you start",
+      body: "Your browser did not open. Open it, then try again.",
+      band: true,
+      announce: "alert",
+    });
+    expect(pageFor(once).keys).toEqual(pageFor({ kind: "terms" }).keys);
+    expect(pageFor(twice).again).not.toBe(pageFor(once).again);
   });
 });
 
@@ -104,12 +143,12 @@ describe("every screen", () => {
     expect(screens.length).toBeGreaterThan(100);
     for (const screen of screens) {
       expect(keys(screen).length, JSON.stringify(screen)).toBeGreaterThan(0);
-      const most = firstHelp(screen) ? 3 : noBrowser(screen) ? 2 : 1;
+      const most = firstHelp(screen) ? 3 : noBrowser(screen) || screen.kind === "terms" ? 2 : 1;
       expect(acting(screen).length, JSON.stringify(screen)).toBeLessThanOrEqual(most);
     }
   });
 
-  it("only the browser failure of step 1 and the first help page have more than one key that acts", () => {
+  it("only the page before the guide, the browser failure of step 1 and the first help page have more than one key that acts", () => {
     const two = screens.filter((screen) => acting(screen).length > 1);
     expect(two.length).toBeGreaterThan(0);
     for (const screen of two) {
@@ -117,6 +156,8 @@ describe("every screen", () => {
       if (screen.kind === "step") {
         expect(screen).toMatchObject({ step: 1, noBrowser: true });
         expect(labels).toEqual(["Copy", "Try again"]);
+      } else if (screen.kind === "terms") {
+        expect(labels).toEqual(["Terms of use", "Privacy"]);
       } else {
         expect(screen).toMatchObject({ kind: "help", page: 1 });
         expect(labels).toEqual(

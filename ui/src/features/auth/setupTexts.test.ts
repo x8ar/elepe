@@ -20,6 +20,8 @@ import {
   SKETCH_WORDS,
   START_PAGE,
   STEP_PAGES,
+  TERMS_NO_BROWSER,
+  TERMS_PAGE,
   type SetupText,
 } from "./setupTexts";
 
@@ -29,6 +31,8 @@ const SECRET = "Client\u00a0secret";
 
 /** The guide's pages as one block of text each, its second paragraph included. */
 const GUIDE: [string, SetupText][] = [
+  ["terms", { ...TERMS_PAGE, key: `${KEYS.terms} ${KEYS.privacy} ${KEYS.agree}` }],
+  ["terms-no-browser", { ...TERMS_PAGE, body: TERMS_NO_BROWSER, key: KEYS.agree }],
   ["start", { ...START_PAGE, key: `${KEYS.start} ${KEYS.haveId}` }],
   ...STEP_PAGES.map(({ heading, body, note }, at): [string, SetupText] => [
     `step-${at + 1}`,
@@ -118,11 +122,22 @@ describe("the words of the connection pages are the approved ones", () => {
       open: "Open the page",
       copy: "Copy",
       help: "Spotify shows an error",
+      terms: "Terms of use",
+      privacy: "Privacy",
+      agree: "I agree",
     });
   });
 });
 
 describe("the words of the guide are the approved ones", () => {
+  it("the page before it, and a browser that does not open from there", () => {
+    expect(TERMS_PAGE).toEqual({
+      heading: "Before you start",
+      body: "These two pages say how you may use Elepé and what it keeps.",
+    });
+    expect(TERMS_NO_BROWSER).toBe("Your browser did not open. Open it, then try again.");
+  });
+
   it("the start page", () => {
     expect(START_PAGE).toEqual({
       heading: "Welcome to Elepé",

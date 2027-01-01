@@ -70,6 +70,7 @@ async function start() {
   const user = userEvent.setup();
   const board = clipboard();
   const view = render(<AuthContainer />);
+  await user.click(await screen.findByRole("button", { name: "I agree" }));
   await screen.findByRole("button", { name: "Start" });
   return { ...view, user, commands, board };
 }

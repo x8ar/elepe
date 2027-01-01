@@ -94,7 +94,7 @@ flowchart LR
 
 ### Set up Spotify
 
-Spotify asks each listener to register once. It takes a few minutes and needs Spotify Premium. Elepé shows these steps the first time you open it: press **Start**. If you already have a Client ID, press **I have a Client ID** and go to step 5.
+Spotify asks each listener to register once. It takes a few minutes and needs Spotify Premium. Elepé shows these steps the first time you open it: press **I agree**, after the [terms of use](docs/terms-of-use.md) and the [privacy page](docs/privacy.md), and then **Start**. If you already have a Client ID, press **I have a Client ID** and go to step 5.
 
 1. Press **Open the page**, log in and press "Create app". Accept Spotify's terms if it asks.
 2. Name it `Elepe`. Any description will do. The name has no accent on purpose.
@@ -135,7 +135,9 @@ The full plan is in [docs/roadmap.md](docs/roadmap.md), and what each version br
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), for Elepé's own code and art. Spotify's logo, and the album covers in the pictures above, belong to their owners and are not covered by it.
+
+Using Elepé with Spotify has its [terms of use](docs/terms-of-use.md). What it keeps and who sees it is in [Privacy](docs/privacy.md).
 
 Elepé is built with the work of others. Their copyright lines and licence texts are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). The installer puts that file and the licence (`LICENSE.txt`) beside the program.
 

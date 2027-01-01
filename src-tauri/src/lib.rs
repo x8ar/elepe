@@ -13,7 +13,8 @@
 //! (`log_folder_open`), Spotify's page for developers
 //! (`spotify_dashboard_open`) and the page of an album
 //! (`spotify_album_open`), the notes of this version on GitHub
-//! (`release_notes_open`), what the screen says about itself
+//! (`release_notes_open`), the terms of use (`terms_of_use_open`) and the
+//! privacy page (`privacy_page_open`), what the screen says about itself
 //! (`screen_ready`, `screen_failed`) and updates (`update_state`,
 //! `update_check`, `update_start`, `update_not_now`, `update_skip`,
 //! `update_news_seen`). Tokens never leave `elepe-spotify`. The turntable driver starts with the app but
@@ -43,6 +44,7 @@ use auth_backend::{
 use browser::SystemBrowser;
 use client_id::ClientIdStore;
 use commands::auth::{self, AuthService};
+use commands::elepe_pages::ElepePages;
 use commands::history::{self, HistoryService};
 use commands::listener_data::{self, ListenerDataService};
 use commands::log::{FileManager, LogFolderService};
@@ -199,10 +201,12 @@ fn manage_deletion(window: &WebviewWindow, data: Arc<dyn ListenerData>, gate: St
 }
 
 /// Registers the web pages the screen can ask for: the one that the guide's
-/// "Open the page" shows and the one of "Full notes on GitHub".
+/// "Open the page" shows, the one of "Full notes on GitHub", the terms of use
+/// and the privacy page.
 fn manage_pages(app: &AppHandle) {
     let browser = Arc::new(SystemBrowser::new(app.clone()));
     app.manage(SpotifyPages::new(browser.clone()));
+    app.manage(ElepePages::new(browser.clone()));
     let version = app.package_info().version.clone();
     app.manage(ReleasePage::new(version, browser));
 }
@@ -380,6 +384,8 @@ pub fn run() {
             commands::spotify_pages::spotify_dashboard_open,
             commands::spotify_pages::spotify_album_open,
             commands::release_page::release_notes_open,
+            commands::elepe_pages::terms_of_use_open,
+            commands::elepe_pages::privacy_page_open,
             shelf::shelf_list,
             shelf::shelf_sync,
             shelf::album_sides,

@@ -17,6 +17,8 @@
     "allow-spotify-dashboard-open",
     "allow-spotify-album-open",
     "allow-release-notes-open",
+    "allow-terms-of-use-open",
+    "allow-privacy-page-open",
     "allow-shelf-list",
     "allow-shelf-sync",
     "allow-album-sides",
