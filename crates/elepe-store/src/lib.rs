@@ -17,12 +17,15 @@
 //! - [`SqliteListenLog`]: the [`ListenLog`](elepe_core::ports::ListenLog)
 //!   implementation, the album listens with their sides and the log of
 //!   albums heard in full.
+//! - [`SqliteListenerData`]: the [`ListenerData`](elepe_core::ports::ListenerData)
+//!   implementation, which deletes the shelf, the history and the copies.
 //!
 //! Removing an album from the shelf never touches the listening history.
 
 mod backup;
 mod db;
 mod listen_log;
+mod listener_data;
 mod migrations;
 mod open;
 mod play_log;
@@ -32,6 +35,7 @@ mod time;
 
 pub use db::{Database, StoreError};
 pub use listen_log::SqliteListenLog;
+pub use listener_data::SqliteListenerData;
 pub use open::{OpenError, OpenFailure};
 pub use play_log::SqlitePlayLog;
 pub use quota_pauses::SqliteQuotaPauses;
