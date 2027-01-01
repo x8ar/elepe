@@ -134,6 +134,8 @@ export interface ScreenKey {
 
 export interface ScreenPage {
   heading: string;
+  /** The logo stands in the heading in the place of the name, which ends it. */
+  logo?: boolean;
   /** Its number among the steps, at the right of the heading. */
   step?: number;
   /** How many steps there are, when they are not the five of the guide. */
@@ -261,6 +263,7 @@ export function pageFor(screen: Screen): ScreenPage {
     case "start":
       return {
         ...START_PAGE,
+        logo: true,
         announce: null,
         keys: [
           { label: KEYS.start, does: "next" },

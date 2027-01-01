@@ -46,7 +46,7 @@ Market notes that shape this brief:
 - **Always on top:** optional, off by default, toggled from the top bar.
 - **Settings panel:** the settings button opens a panel over the display, the platter and everything under them, the volume fader and the keys included. It has one size, with or without a record on the platter, and nothing of the deck shows beside it. It holds the accessible-font toggle and the CRT toggle, and is where later settings go (for example custom designs). Escape closes it, and only it: what is under the panel stays as it was.
 - **Preferences:** always on top, the accessible font and the CRT effect are remembered across restarts.
-- **Wordmark:** live text, all lowercase: "elepé". Wherever the app shows its name to users (wordmark, window title), it is written in lowercase.
+- **Wordmark:** live text, all lowercase: "elepé". The one exception is the heading of the welcome page, "Welcome to" and the small logo, drawn as a sprite (the 24 px app icon and "elepé"; approved 2027-01-01). Wherever the app shows its name to users (wordmark, window title), it is written in lowercase.
 
 ## 4. Palette
 

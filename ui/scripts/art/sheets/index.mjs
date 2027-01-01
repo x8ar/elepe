@@ -17,6 +17,7 @@ import icons from "./icons.mjs";
 import keys from "./keys.mjs";
 import labelRing from "./label-ring.mjs";
 import lid from "./lid.mjs";
+import logo from "./logo.mjs";
 import plateFrame from "./plate-frame.mjs";
 import record from "./record.mjs";
 import recordSize from "./record-size.mjs";
@@ -54,6 +55,7 @@ export const SHEETS = [
   displayFrame,
   plateFrame,
   bevel,
+  logo,
 ];
 
 /** Renders every registered sheet: a Map from sheet name to image. */

@@ -92,7 +92,14 @@ export function AuthView({ screen, text, onType, onKey }: AuthViewProps) {
       data-gate="true"
       style={{ "--panel-h": PANEL_INNER_HEIGHT } as CSSProperties}
     >
-      <PageHeading ref={headingRef} id="auth-heading" heading={page.heading} step={page.step} of={page.of} />
+      <PageHeading
+        ref={headingRef}
+        id="auth-heading"
+        heading={page.heading}
+        logo={page.logo}
+        step={page.step}
+        of={page.of}
+      />
       {/* A node per page, so that what an alert says is told once, when it appears. */}
       <p
         key={page.heading + page.body + (page.again ?? "")}

@@ -7,6 +7,7 @@ import { create } from "fontkit";
 import { paginate, type PageGroup } from "./components/paging";
 import { MARK_RATIO, markHeight } from "./components/SpotifyMark";
 import { boxWidth } from "./features/auth/ClientIdBox";
+import { LOGO_ROWS } from "./features/auth/GuideView";
 import { SKETCH_HEIGHT } from "./features/auth/SpotifySketch";
 import { pageFor, type Screen, type ScreenPage } from "./features/auth/screenFor";
 import { isBoxFailure, SETTINGS_LINE, SETTINGS_ROW, SKETCH_WORDS } from "./features/auth/setupTexts";
@@ -381,8 +382,8 @@ describe("every block's wrapLines fits", () => {
   ];
 
   /** The height of a page of the session screen, block by block: 5 art px between blocks. */
-  const height = ({ body, band, note, copy, box, keys, lit, foot }: ScreenPage, m: TextMetrics) =>
-    m.line +
+  const height = ({ body, band, note, copy, box, keys, lit, foot, logo }: ScreenPage, m: TextMetrics) =>
+    (logo ? Math.max(m.line, LOGO_ROWS) : m.line) +
     5 +
     // a band takes 3 art px at each side and 2 above and below
     wrapLines(body, band ? WIDTH - 6 : WIDTH, m) * m.line +
@@ -407,7 +408,9 @@ describe("every block's wrapLines fits", () => {
       expect(height(page, m), name).toBeLessThanOrEqual(HEIGHT);
       // the heading and "3 of 5" share one row
       const count = page.step ? 4 + m.width(`${page.step} of ${page.of ?? 5}`) : 0;
-      expect(m.width(page.heading) + count, name).toBeLessThanOrEqual(WIDTH);
+      // the logo takes the place of the name, 71 art px wide
+      const words = page.logo ? m.width(page.heading.replace("Elepé", "")) + 71 : m.width(page.heading);
+      expect(words + count, name).toBeLessThanOrEqual(WIDTH);
       // the two keys of a row under the text, 4 art px apart
       const under = (page.keys ?? []).reduce((sum, key) => sum + keyWidth(m, key.label) + 4, -4);
       expect(under, name).toBeLessThanOrEqual(WIDTH);

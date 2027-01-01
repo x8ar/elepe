@@ -30,11 +30,12 @@ const NAMES = [
   "display-frame",
   "plate-frame",
   "bevel",
+  "logo",
 ];
 
 describe("renderSheets", () => {
-  it("registers 24 sheets, with rings-size after record-size and the spindle after it", () => {
-    expect(SHEETS).toHaveLength(24);
+  it("registers 25 sheets, with rings-size after record-size and the spindle after it", () => {
+    expect(SHEETS).toHaveLength(25);
     const names = SHEETS.map(({ name }: { name: string }) => name);
     expect(names.indexOf("rings-size")).toBe(names.indexOf("record-size") + 1);
     expect(names.indexOf("spindle")).toBe(names.indexOf("rings-size") + 1);

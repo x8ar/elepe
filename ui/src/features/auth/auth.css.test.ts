@@ -2,6 +2,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { LOGO_ROWS } from "./GuideView";
+
 const css = readFileSync(fileURLToPath(new URL("./auth.css", import.meta.url)), "utf8");
 
 /** The stylesheet without its comments, as its rules: each selector with its declarations. */
@@ -35,6 +37,20 @@ describe("a page of the session screen", () => {
     expect(page).toMatch(/margin:\s*0;/);
     // the panel gives its sections a margin, which this has to weigh more than
     expect(weight(".auth.auth")).toBeGreaterThan(weight(".device__panel > section"));
+  });
+
+  it("draws the logo whole, at its size in art px, and lets it take 20 rows of the page", () => {
+    const logo = declarations(".auth .auth__logo");
+
+    expect(logo).toMatch(/display:\s*inline-block/);
+    expect(logo).toMatch(new RegExp(`width:\\s*${art(71)}`));
+    expect(logo).toMatch(new RegExp(`height:\\s*${art(24)}`));
+    expect(logo).toMatch(/sprites\/logo\.png/);
+    expect(logo).toMatch(/0 0 \/ 100% 100% no-repeat/);
+    expect(logo).toMatch(/image-rendering:\s*pixelated/);
+    // LOGO_ROWS: its 24, less 1 above and 3 under it
+    expect(logo).toMatch(/margin:\s*calc\(-1 \* var\(--px, 1px\)\) 0 calc\(-3 \* var\(--px, 1px\)\)/);
+    expect(LOGO_ROWS).toBe(24 - 1 - 3);
   });
 
   it("keeps 1 art px above and under the key, and 4 between keys", () => {

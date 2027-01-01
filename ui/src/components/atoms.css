@@ -44,6 +44,11 @@
   color: var(--elepe-color-mist);
 }
 
+/* The main key of a page whose other keys do something lesser: a light face. */
+.pixel-button[data-main] {
+  background: var(--elepe-color-mist);
+}
+
 .pixel-button[aria-current="true"] {
   background: var(--elepe-color-mist);
 }

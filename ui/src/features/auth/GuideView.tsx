@@ -10,22 +10,32 @@ import { COPIED, stepCount, stepSpoken } from "./setupTexts";
 export interface PageHeadingProps {
   id: string;
   heading: string;
+  /** The heading ends in the name of the app, and the logo shows in its place. */
+  logo?: boolean;
   step?: number;
   /** How many steps there are: the five of the guide, or the pages of help. */
   of?: number;
 }
 
+/** The art rows that a heading with the logo takes: the logo is 24 tall, and 4 of them go into the air around it. */
+export const LOGO_ROWS = 20;
+
+const NAME = "Elepé";
+
 /**
- * The heading of a page, which takes focus. A step's number is seen at the right and heard inside the heading, once.
+ * The heading of a page, which takes focus. A step's number is seen at the right and heard inside the heading, once. The logo
+ * is seen and the name it stands for is heard.
  */
 export const PageHeading = forwardRef<HTMLHeadingElement, PageHeadingProps>(function PageHeading(
-  { id, heading, step, of = STEP_COUNT },
+  { id, heading, logo, step, of = STEP_COUNT },
   ref,
 ) {
   return (
     <div className="auth__head">
       <h2 id={id} className="auth__heading" ref={ref} tabIndex={-1}>
-        {heading}
+        {logo ? heading.slice(0, -NAME.length) : heading}
+        {logo && <span className="sr-only">{NAME}</span>}
+        {logo && <span className="auth__logo" aria-hidden="true" />}
         {step && " "}
         {step && <span className="sr-only">{stepSpoken(step, of)}</span>}
       </h2>
