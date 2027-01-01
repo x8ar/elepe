@@ -51,6 +51,7 @@ async function signedIn(snapshot: AuthSnapshot = { revision: 1, login: null, sta
     login: () => Promise.resolve({ outcome: "connected", auth: snapshot }),
     cancel: () => Promise.resolve(),
     logout,
+    deleteEverything: logout,
   });
   await auth.refresh();
   return { auth, logout };
@@ -105,7 +106,7 @@ function setup(store: PreferencesStore = backend().store, auth: AuthStore = crea
 function fakeAuthApi() {
   const loggedOut = () => Promise.resolve<AuthSnapshot>({ revision: 1, login: null, state: "logged_out", ended: false });
   const login = () => Promise.resolve<LoginAnswer>({ outcome: "cancelled", at: "waiting" });
-  return { status: loggedOut, login, cancel: () => Promise.resolve(), logout: loggedOut };
+  return { status: loggedOut, login, cancel: () => Promise.resolve(), logout: loggedOut, deleteEverything: loggedOut };
 }
 
 const pin = () => screen.getByRole("button", { name: "Always on top" });
@@ -389,7 +390,7 @@ describe("TopBarContainer settings panel", () => {
     expect(screen.queryByRole("group")).toBeNull();
   });
 
-  it("Log out is visible on opening and logs out with one Enter, then the panel goes", async () => {
+  it("Log out is visible on opening, and keeping the shelf logs out and takes the panel away", async () => {
     const user = userEvent.setup();
     const { auth, logout } = await signedIn();
     setup(backend().store, auth);
@@ -398,6 +399,10 @@ describe("TopBarContainer settings panel", () => {
     expect(screen.getByRole("button", { name: "Log out" })).toBeVisible();
     screen.getByRole("button", { name: "Log out" }).focus();
     await user.keyboard("{Enter}");
+    // Focus is on the heading of the page, so the same Enter again does nothing.
+    await user.keyboard("{Enter}");
+    expect(logout).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Keep my shelf" }));
 
     await waitFor(() => expect(auth.getState()).toEqual({ kind: "logged_out" }));
     expect(logout).toHaveBeenCalledTimes(1);

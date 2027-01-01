@@ -34,7 +34,7 @@ Known and accepted by the maintainer or still open:
   - [x] b. The command, and the gate that holds back what is being stored.
   - [x] c. The page.
   - [x] d. An independent verifier over the three.
-  - [ ] e. USER: live look on the development copy, and a deletion there.
+  - [x] e. USER: live look on the development copy, and a deletion there.
 - [ ] **T6** (S7) Read the clauses of the Terms word for word against the MIT licence, then the texts.
 
 ## Log
@@ -53,7 +53,9 @@ Known and accepted by the maintainer or still open:
 - 2026-12-30, T5, verifier, first round: one blocker, a double click on "Delete everything" skipped the question and deleted, because "Yes, delete" comes under the pointer. The second click of a double one does nothing now. Also fixed from its advisories: an album check that ended late is forgotten, a failure is told also when the login ends meanwhile, and the history is read again after a failure. No deadlock found.
 - 2026-12-30, T5, second round: pass. Left for T5e: a double click in the real web view, and whether the covers go. Known and small: when only the covers fail, a late album check is not forgotten until the next try works.
 - Paused here by the maintainer. All of T5 is in local commits on `feat/log-out-page`, not pushed. Next is T5e, and then the three pull requests: `crates` with `odd`, `src-tauri` with `docs`, and `ui`.
-- Known: Tauri does not say whether the web view really forgot the covers, so T5e looks at it. After a new login Spotify's last 50 plays are read again, so a part of the history comes back.
+- 2027-01-01, T5e, maintainer, on the real Elepé, with a double click and then a deletion while a side played: "Vi todo lo que tenía que ver en cada paso". Their files were compared with a copy made before: no row, no text of the listener, no cover in the cache of the web view and no development login were left. The Client ID, the preferences and the login of the release copy stayed.
+- 2027-01-01, maintainer, on the words of the question: "cannot be brought back" was not exact, because a new login reads the last 50 plays again. Now "Your shelf and history will be deleted. Spotify keeps your albums and latest plays." ("Dale, va ese"). It fits at 2x, 3x and 4x in both fonts.
+- Known: Tauri does not say whether the web view really forgot the covers. In T5e it did. After a new login Spotify's last 50 plays are read again, so a part of the history comes back.
 - Known: with the login ended by Spotify, the page cannot be reached until the listener connects again.
 - Known: at 1x, only used on a screen that fits nothing larger, the row on the back of the sleeve is wider than the card when the tracks are paged.
 - Read at the source on 2026-12-30: the [design rules](https://developer.spotify.com/documentation/design) ask for 70 px for the logo and 21 px for the icon, black on light and white on dark, and allow "Open Spotify" as the words of a link.

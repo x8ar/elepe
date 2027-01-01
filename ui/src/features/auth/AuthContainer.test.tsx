@@ -136,6 +136,7 @@ describe("AuthContainer", () => {
       login: () => Promise.resolve({ outcome: "connected", auth: snapshot("logged_in") }),
       cancel: () => Promise.resolve(),
       logout: () => Promise.resolve(snapshot("logged_out")),
+      deleteEverything: () => Promise.resolve(snapshot("logged_out")),
     });
     const { container } = render(<AuthContainer store={store} />);
     await waitFor(() => expect(container).toBeEmptyDOMElement());
@@ -161,6 +162,7 @@ describe("AuthContainer", () => {
         login: authApi.login,
         cancel: authApi.cancel,
         logout: authApi.logout,
+        deleteEverything: authApi.deleteEverything,
       });
       const { container } = render(<AuthContainer store={store} />);
       await waitFor(() => expect(container).toBeEmptyDOMElement());

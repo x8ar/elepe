@@ -12,6 +12,7 @@ import { HEADINGS } from "../update/updateTexts";
 import { UPDATE_PANEL_ID, UpdateView } from "../update/UpdateView";
 import type { PreferencesStore } from "../preferences/preferencesStore";
 import { isEscapePress } from "./escape";
+import { LogOutView, type LogOutPage } from "./LogOutView";
 import { SettingsView, SETTINGS_PANEL_ID } from "./SettingsView";
 import { useTextMetrics } from "./TextMetricsContext";
 import { TopBarView } from "./TopBarView";
@@ -56,6 +57,8 @@ export interface TopBarContainerProps {
    */
   updatePages: readonly UpdatePageName[];
   onUpdatePagesChange: (pages: readonly UpdatePageName[]) => void;
+  /** A deletion of everything ended, also with a failure that may have deleted a part: what was read is out of date. */
+  onDeletionEnd?: () => void;
   /** Replaces the real window controls; tests pass fakes. */
   windowApi?: WindowControls;
   /** Replaces the real log calls; tests pass fakes. */
@@ -66,9 +69,15 @@ export interface TopBarContainerProps {
  * Connects the top bar to the window and the preferences store, and the
  * settings panel to the preferences and the session. The open state of the
  * panel is `App`'s (it is also what makes the device inert): Escape and the
- * panel's Close key close it and put focus back on the settings button; "Log
- * out" closes it without, so the gate that appears takes focus. While the panel
- * is open Escape is its own: nothing under it hears the key.
+ * panel's Close key close it and put focus back on the settings button. While
+ * the panel is open Escape is its own: nothing under it hears the key.
+ *
+ * "Log out" opens a page in the place of Settings, and logs nobody out by
+ * itself. Keeping the shelf logs out; deleting everything asks first. Both
+ * close the panel without moving focus, so the gate that appears takes it.
+ * Close and Escape go back to Settings, on the Log out row. While the deletion
+ * runs nothing closes the page. A session that ends by itself closes it, and
+ * deletes nothing.
  *
  * The Window size key shows the multiple the window has (`useTextMetrics().scale`,
  * which is `innerWidth / 200`), never the stored choice, because a smaller
@@ -107,6 +116,7 @@ export function TopBarContainer({
   updates,
   updatePages,
   onUpdatePagesChange,
+  onDeletionEnd,
   windowApi = defaultWindowApi,
   logApi = defaultLogApi,
 }: TopBarContainerProps) {
@@ -175,7 +185,33 @@ export function TopBarContainer({
       });
     },
   };
-  const canClosePage = page?.close ?? true;
+
+  const [logOut, setLogOut] = useState<LogOutPage | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const logOutRow = useRef<HTMLButtonElement>(null);
+  /** Whether the page has just gone back to Settings, and focus with it. */
+  const backFromLogOut = useRef(false);
+  const closeLogOut = () => {
+    backFromLogOut.current = true;
+    setLogOut(null);
+  };
+  useEffect(() => {
+    if (logOut !== null || !backFromLogOut.current) return;
+    backFromLogOut.current = false;
+    logOutRow.current?.focus();
+  }, [logOut]);
+  // A failed deletion is told, and can be tried again, also when the session has ended meanwhile.
+  const sessionNeeded = logOut !== "failed" && session.kind !== "connected";
+  if (logOut !== null && !deleting && (!settingsOpen || sessionNeeded)) setLogOut(null);
+  const deleteEverything = async () => {
+    setDeleting(true);
+    const deleted = await auth.deleteEverything();
+    setDeleting(false);
+    onDeletionEnd?.();
+    if (deleted) onSettingsOpenChange(false);
+    else setLogOut("failed");
+  };
+  const canClosePage = (page?.close ?? true) && !deleting;
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -216,17 +252,22 @@ export function TopBarContainer({
         onUpdatePagesChange(updatePages.slice(0, -1));
         return;
       }
+      if (logOut !== null) {
+        if (!deleting) closeLogOut();
+        return;
+      }
       onSettingsOpenChange(false);
       settingsButton.current?.focus();
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [settingsOpen, onSettingsOpenChange, updatePages, onUpdatePagesChange, canClosePage]);
+  }, [settingsOpen, onSettingsOpenChange, updatePages, onUpdatePagesChange, canClosePage, logOut, deleting]);
 
   // A line that no longer applies goes, and does not come back by itself.
   if (refused !== null && refused !== row) setRefused(null);
 
-  const settingsShown = settingsOpen && page === null;
+  const logOutShown = settingsOpen && page === null ? logOut : null;
+  const settingsShown = settingsOpen && page === null && logOutShown === null;
 
   // A control the window refuses has nothing to report to the user: the window
   // is simply still there.
@@ -243,6 +284,7 @@ export function TopBarContainer({
           if (!canClosePage) return;
           // Settings opens on its heading, whatever page was left before.
           focusAfter.current = null;
+          setLogOut(null);
           onUpdatePagesChange([]);
           onSettingsOpenChange(!settingsShown);
         }}
@@ -282,10 +324,8 @@ export function TopBarContainer({
             const change = nextWindowScale(multiples, scale);
             if (change) void preferences.update(change).then(() => setChoices((n) => n + 1));
           }}
-          onLogOut={() => {
-            onSettingsOpenChange(false);
-            void auth.logout();
-          }}
+          onLogOut={() => setLogOut("choice")}
+          logOutRowRef={logOutRow}
           onClientId={() => {
             if (row === "connected" || row === "record") {
               logAttempt.current += 1;
@@ -313,6 +353,20 @@ export function TopBarContainer({
             onSettingsOpenChange(false);
             settingsButton.current?.focus();
           }}
+        />
+      )}
+      {logOutShown && (
+        <LogOutView
+          page={logOutShown}
+          deleting={deleting}
+          onKeep={() => {
+            onSettingsOpenChange(false);
+            void auth.logout();
+          }}
+          onDelete={() => setLogOut("ask")}
+          onConfirm={() => void deleteEverything()}
+          onCancel={() => setLogOut("choice")}
+          onClose={closeLogOut}
         />
       )}
       {page && pageName && (

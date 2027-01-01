@@ -35,6 +35,8 @@ export const authApi = {
     call<LoginAnswer>("auth_login", clientId === undefined ? undefined : { clientId }),
   cancel: () => call<void>("auth_login_cancel"),
   logout: () => call<AuthSnapshot>("auth_logout"),
+  /** Deletes the shelf, the history and their copies, and logs out. A failure leaves the session as it was. */
+  deleteEverything: () => call<AuthSnapshot>("auth_delete_everything"),
 };
 
 /** The shelf commands. */

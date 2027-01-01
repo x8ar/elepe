@@ -8,6 +8,7 @@ import { TurntableView } from "./features/turntable/TurntableView";
 import type { TurntableViewState } from "./features/turntable/turntableState";
 import { pageFor } from "./features/update/updatePage";
 import { UpdateView } from "./features/update/UpdateView";
+import { LogOutView } from "./features/window/LogOutView";
 import { SettingsView } from "./features/window/SettingsView";
 
 beforeEach(reduceMotion);
@@ -101,6 +102,27 @@ describe("every Close key has the same label and placement rule (G3 F23)", () =>
     );
 
     expectTheCloseRule(screen.getByRole("region", { name: heading }), name);
+  });
+
+  it.each([
+    ["choice", "Log out"],
+    ["ask", "Delete everything?"],
+    ["failed", "Delete everything?"],
+  ] as const)("the page of Log out (%s): visible Close, last of its keys", (page, heading) => {
+    const nothing = () => undefined;
+    render(
+      <LogOutView
+        page={page}
+        deleting={false}
+        onKeep={nothing}
+        onDelete={nothing}
+        onConfirm={nothing}
+        onCancel={nothing}
+        onClose={nothing}
+      />,
+    );
+
+    expectTheCloseRule(screen.getByRole("region", { name: heading }), "Close log out");
   });
 
   it.each([
