@@ -56,6 +56,10 @@
       "sha256": "92ad027fdaafb512dc94b31806b92606088346ae6a0832417588a45cdeab67dc",
       "date": "2026-10-19"
     },
+    "logo": {
+      "sha256": "3fffd6cb0ed381cf56eac058c5d384a50f85fa0c0d5762232f5c46e6566ff956",
+      "date": "2027-01-01"
+    },
     "plate-frame": {
       "sha256": "16bfc33a658ecacbcf3d3d51d3c491dafac4ff13a5f8973c0ce8b2651ddb718a",
       "date": "2026-12-13"

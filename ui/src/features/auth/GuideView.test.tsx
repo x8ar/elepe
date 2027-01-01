@@ -1,6 +1,6 @@
 // The guide: the start page and steps 1 to 5, over the real stores and a fake backend. Made-up IDs only.
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import type { AuthSnapshot } from "../../ipc/bindings/AuthSnapshot";
@@ -83,6 +83,24 @@ async function onStep(step: number) {
   return page;
 }
 
+describe("the page before the guide", () => {
+  it("has I agree right under the two texts, and nothing at the bottom", async () => {
+    backend();
+    const { container } = render(<AuthContainer />);
+    await screen.findByRole("button", { name: "I agree" });
+
+    const rows = [...container.querySelectorAll(".auth__row")];
+    expect(rows.map((row) => [...row.children].map((key) => key.textContent))).toEqual([
+      ["Terms of use", "Privacy"],
+      ["I agree"],
+    ]);
+    expect(rows[0]!.nextElementSibling).toBe(rows[1]);
+    // the one that accepts looks unlike the two that open a text
+    expect([...container.querySelectorAll("[data-main]")].map((key) => key.textContent)).toEqual(["I agree"]);
+    expect(container.querySelector(".auth__foot")).toBeNull();
+  });
+});
+
 describe("the start page", () => {
   it("takes the place of the screen of a missing ID, with its two keys, and asks only for the session", async () => {
     const { container, commands } = await start();
@@ -94,6 +112,16 @@ describe("the start page", () => {
     expect(keys()).toEqual(["Start", "I have a Client ID"]);
     expect(container.textContent).not.toMatch(/ELEPE_|README/);
     expect(commands).toEqual(["auth_status"]);
+  });
+
+  it("shows the logo in the place of the name, which is still read, and no other page has it", async () => {
+    const { container, user } = await start();
+
+    expect(screen.getByRole("heading", { name: "Welcome to Elepé" })).toBe(heading());
+    expect(within(heading()).getByText("Elepé")).toHaveClass("sr-only");
+    expect(heading().querySelector(".auth__logo")).toHaveAttribute("aria-hidden", "true");
+    await press(user, "Start");
+    expect(container.querySelector(".auth__logo")).toBeNull();
   });
 
   it("opens step 5 for a listener who has a Client ID, and Back returns to it", async () => {

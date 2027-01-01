@@ -1,6 +1,6 @@
 import manifest from "../../../assets/sprites/manifest.json";
 
-/** The 24 sheets the scene draws from: the 19 approved at gate G2, the plate frame, `rings-squash` and `record-size` of G3 round 2, `rings-size` and `spindle` of round 3. */
+/** The 25 sheets, the `logo` of the welcome page and the 24 the scene draws from: the 19 approved at gate G2, the plate frame, `rings-squash` and `record-size` of G3 round 2, `rings-size` and `spindle` of round 3. */
 const SHEETS = [
   "arm",
   "arm-base",
@@ -15,6 +15,7 @@ const SHEETS = [
   "keys",
   "label-ring",
   "lid",
+  "logo",
   "plate-frame",
   "record",
   "record-size",
@@ -29,7 +30,7 @@ const SHEETS = [
 ];
 
 describe("integrated sprites (task 5.37)", () => {
-  it("lists exactly the 24 approved sheets", () => {
+  it("lists exactly the 25 approved sheets", () => {
     expect(Object.keys(manifest.sheets).sort()).toEqual(SHEETS);
   });
 

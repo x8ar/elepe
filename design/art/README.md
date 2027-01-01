@@ -45,8 +45,9 @@ The assembled sprites live in `ui/src/assets/sprites/` (the approved sheets plus
 | `cue-lever` | 2 frames, 11 x 16 (the `cueLever` layer): the cueing lever, down (along the rim of the base) then up (standing clear of it). A dark stick with a light knob, hinged on the lower-right rim |
 | `target-light` | 2 frames, 8 x 12: the lamp beside the arm rest, off then on. Lit while the needle is lifted |
 | `fader-cap` | 2 frames, 9 x 13, anchor (4, 6): the cap of the volume fader, idle then held (the ribs move one row while it is dragged). An ink outline, a shade body with sage ribs and a mist line across the middle. The cap sits on the slot with the anchor on the value's column: its centre column is `volumeSlot.x + round(v * (volumeSlot.w - 1) / 100)`. There is no disabled frame: a disabled fader hides its cap |
+| `logo` | 1 frame, 71 x 24: Elepé's logo in small, for the heading of the welcome page. The 24 px master of the app icon, unchanged, and "elepé" in `mist`, drawn by `sheets/logo.mjs`. Editing `icon/icon-24.png` changes this sheet too: run `art:gen`, and both need the maintainer's approval again |
 
-There are 20 sheets. The tonearm sheets are drawn from geometry and `target-light` comes from two hand-drawn masters (see "The tonearm"); their drafts are generated and wait for the maintainer's review and approval like the others.
+There are 25 sheets. The tonearm sheets are drawn from geometry and `target-light` comes from two hand-drawn masters (see "The tonearm"); their drafts are generated and wait for the maintainer's review and approval like the others.
 
 ## The palette
 

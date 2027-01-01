@@ -130,10 +130,14 @@ export interface ScreenKey {
     | "cancel"
     | "help"
     | "agree";
+  /** It looks unlike the keys around it: they only open something, and this one decides. */
+  main?: boolean;
 }
 
 export interface ScreenPage {
   heading: string;
+  /** The logo stands in the heading in the place of the name, which ends it. */
+  logo?: boolean;
   /** Its number among the steps, at the right of the heading. */
   step?: number;
   /** How many steps there are, when they are not the five of the guide. */
@@ -156,6 +160,8 @@ export interface ScreenPage {
   box?: boolean;
   /** Under the content. */
   keys?: ScreenKey[];
+  /** A row of its own right under those keys, for what goes on. */
+  second?: ScreenKey[];
   /** The drawing over the bottom row, and what it lights. */
   lit?: Lit;
   /** The bottom row: what leaves at the left, what goes on at the right. */
@@ -255,12 +261,13 @@ export function pageFor(screen: Screen): ScreenPage {
           { label: KEYS.terms, does: "terms" },
           { label: KEYS.privacy, does: "privacy" },
         ],
-        foot: { right: [{ label: KEYS.agree, does: "agree" }] },
+        second: [{ label: KEYS.agree, does: "agree", main: true }],
       };
     }
     case "start":
       return {
         ...START_PAGE,
+        logo: true,
         announce: null,
         keys: [
           { label: KEYS.start, does: "next" },

@@ -18,6 +18,18 @@
   white-space: nowrap;
 }
 
+/* The logo sheet, in the line of the heading, its name level with the words. It is 24 art px tall and the heading 20
+   (LOGO_ROWS): 1 goes into the air above and 3 into the gap under it. */
+.auth .auth__logo {
+  display: inline-block;
+  width: calc(71 * var(--px, 1px));
+  height: calc(24 * var(--px, 1px));
+  margin: calc(-1 * var(--px, 1px)) 0 calc(-3 * var(--px, 1px));
+  vertical-align: calc(-5 * var(--px, 1px));
+  background: url("../../assets/sprites/logo.png") 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated;
+}
+
 .auth .auth__body {
   overflow-wrap: anywhere;
 }
@@ -47,6 +59,11 @@
   align-items: center;
   gap: calc(4 * var(--px, 1px));
   margin: var(--px, 1px) 0;
+}
+
+/* A second row stands 4 art px under the first, as far as two keys of a row are apart. */
+.auth .auth__row + .auth__row {
+  margin-top: calc(-2 * var(--px, 1px));
 }
 
 /* What leaves at the left, what goes on at the right, 1 art px above the end of the panel. */

@@ -92,6 +92,14 @@ const TONES = ["ink", "shade", "sage", "mist"];
 const tone = (declarations: string, property: string) =>
   new RegExp(`(?:^|[;\\s])${property}:\\s*var\\(--elepe-color-([a-z]+)\\)`).exec(declarations)?.[1];
 
+describe("the main key", () => {
+  it("has the light face, and only that, so hover and the press change it as they do any key", () => {
+    const main = /\.pixel-button\[data-main\]\s*\{([^}]*)\}/.exec(css)?.[1]?.trim();
+
+    expect(main).toBe("background: var(--elepe-color-mist);");
+  });
+});
+
 describe("hover and press feedback (G3 F26)", () => {
   const HOVER = /\.pixel-button:hover:not\(:disabled\):not\(\[aria-disabled="true"\]\):not\(:active\)\s*\{([^}]*)\}/;
   const idle = /\.pixel-button\s*\{([^}]*)\}/.exec(css)![1]!;
