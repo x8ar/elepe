@@ -26,6 +26,7 @@
 
 mod backup;
 mod contents;
+mod convert;
 mod db;
 mod key;
 mod listen_log;

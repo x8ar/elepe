@@ -12,6 +12,8 @@ SilentInstall silent
 !include LogicLib.nsh
 !include FileFunc.nsh
 !define PRODUCTNAME "the hook check"
+; A folder that is not there: the data is gone when the hook runs.
+!define BUNDLEID "x8ar.elepe.hook-check"
 !include "hooks.nsh"
 Var UpdateMode
 Var DeleteAppDataCheckboxState

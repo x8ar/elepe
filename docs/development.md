@@ -4,7 +4,13 @@ Everything you need to build, test and poke at Elepé locally. For the short ver
 
 ## Build and test
 
-Prerequisites: [Rust](https://rustup.rs) (the exact version in [`rust-toolchain.toml`](../rust-toolchain.toml) installs itself), Node 24 and [pnpm](https://pnpm.io).
+Prerequisites: [Rust](https://rustup.rs) (the exact version in [`rust-toolchain.toml`](../rust-toolchain.toml) installs itself), Node 24 and [pnpm](https://pnpm.io). On Windows also [Strawberry Perl](https://strawberryperl.com), which builds OpenSSL for the [encryption of the database](#the-encryption-of-the-database). The Perl of Git lacks modules for it, and it comes first in Git Bash, so name the other one there:
+
+```bash
+export OPENSSL_SRC_PERL=C:/Strawberry/perl/bin/perl.exe
+```
+
+The first build of each profile takes about 10 minutes more for that. Later ones do not repeat it, until `target/` is cleared.
 
 ```bash
 pnpm install            # frontend dependencies
@@ -190,13 +196,25 @@ To add a script, first make the fixture of the schema it replaces:
 
 Then add the new script and its fingerprint. A failing test prints the value to add.
 
+## The encryption of the database
+
+`elepe.db`, its write log and the copies in `backups` are encrypted with SQLCipher, under a random key that each copy of Elepé makes on its first start. The key is in the OS credential store, as `database-key.elepe` for the release copy and `database-key.elepe-dev` for a development one. **Without it nobody can read the files**, so a folder copied to another computer does not open there.
+
+- A start with a database and no key, or with a credential store that does not answer, fails with `code=NoKey` and changes no file. `kind` says which it was: `Missing`, `Store`, `Shape` (the entry holds something else), or `Random` and `NotKept` on a first start.
+- SQLite gives the same answer for a broken file and one of another key. Both are `Damaged`.
+- To look inside one by hand, open it with SQLCipher 4 and give the key first: `PRAGMA key = "x'<the 64 digits>'";`. Never write the key in a file, a command or an issue.
+- To begin again without the old key, close Elepé, move `elepe.db`, `elepe.db-wal`, `elepe.db-shm` and `backups` to another folder, and open it. With `kind=Shape`, also remove the entry in Credential Manager.
+- Windows keeps the entry in the user's profile. On a work account whose credentials roam, two computers would share one entry, and the key of one could replace the key of the other. Accepted: the library for credentials offers no other way.
+
+A database with no encryption, such as the one that who comes from 1.0.0 copies by hand, is encrypted on the first start that finds it. The new file is written beside it as `elepe.db-encrypted`, read back and compared row by row, and only then takes its name, in one rename. A start that is cut short leaves the old file whole, and the next one does it again. A file that is damaged or in use stays as it was, and the start fails with its case. Nothing without encryption is left in that folder, except for copies in `backups` that a build before the encryption made.
+
 ## Copies of the database
 
 Before a schema change on an existing database, Elepé puts a copy of it in `backups`, inside the [folder of that copy](#two-copies-of-elepé), and only then changes it. A new or current database makes none.
 
 - A copy is named `elepe-schema-<n>-<UTC time>.db`, with `-2`, `-3` and so on when the name is taken. `<n>` is the schema it holds.
 - It gets that name only after it was read back, checked and saved to disk. `elepe-unfinished.db` is a copy that was cut short: Elepé removes it before the next one.
-- **All copies are kept.** Elepé never deletes one. An update that fails on every start keeps one copy, not one for each start.
+- **All copies are kept.** Elepé never deletes one. An update that fails on every start keeps one copy, not one for each start: a new one that holds the same as another is removed. Their bytes always differ, so their rows are compared.
 - Each holds the shelf and the listening history.
 
 To go back after an update that went wrong:
@@ -204,7 +222,7 @@ To go back after an update that went wrong:
 1. Close Elepé.
 2. Move `elepe.db`, `elepe.db-wal` and `elepe.db-shm`, those that are there, to another folder. **Move all of them together, and do not delete them.** A `-wal` left behind would be read as part of the file you put back.
 3. Copy the file you want from `backups` into the data folder, and name the copy `elepe.db`. The one in `backups` stays.
-4. Open a version that reads that schema. A newer one updates it again.
+4. Open a version that reads that schema, on the same computer, where the key is. A newer one updates it again.
 
 The copy holds what was there before the update, so what was played after it is only in the files you moved. 1.0.0 looks in its own old folder, so these steps are for 1.1.0 and later.
 
@@ -342,12 +360,12 @@ They are in `src-tauri/windows/`, and all of them are plain ASCII:
 
 | File | What it is |
 | --- | --- |
-| `hooks.nsh` | The second question, and the removal of the login |
+| `hooks.nsh` | The second question, and the removal of the login and the key of the database |
 | `English.nsh` | Every text of the installer. It replaces the file of the Tauri CLI, so it holds all of them |
 | `check-installer.ps1` | The `installer` job in CI: installs the built installer, installs a higher version over it as an update does, uninstalls it and checks the hooks |
 | `hooks-test.nsi` | A small program the check builds, to run the hooks without the uninstaller |
 
-**Never run `check-installer.ps1` or `hooks-test.nsi` on your own machine**, and do not work around their refusal. Every release build shares the released app's login, and both delete it. They are meant for a CI runner that is thrown away afterwards. Try an installer you built yourself only in a second Windows account or in Windows Sandbox.
+**Never run `check-installer.ps1` or `hooks-test.nsi` on your own machine**, and do not work around their refusal. Every release build shares the released app's login and the key of its database, and both delete them. They are meant for a CI runner that is thrown away afterwards. Try an installer you built yourself only in a second Windows account or in Windows Sandbox.
 
 The `installer` job runs on `main`, when started by hand, and in a pull request that changes packaging. It uploads nothing.
 
@@ -355,7 +373,7 @@ The `installer` job runs on `main`, when started by hand, and in a pull request 
 
 ## Third-party notices
 
-`THIRD-PARTY-NOTICES.txt` holds the copyright lines and licence texts of everything that ships: the Rust crates of the Windows build, the Rust standard library, the WebView2 loader, the npm packages of the UI, the build tools that put code into it, the fonts, and what the installer and `uninstall.exe` carry of others: NSIS with its plugins, `nsis_tauri_utils` and the Tauri installer script. It is generated and committed. Never edit it by hand. The installer ships it beside the program, with `LICENSE` as `LICENSE.txt`.
+`THIRD-PARTY-NOTICES.txt` holds the copyright lines and licence texts of everything that ships: the Rust crates of the Windows build, SQLCipher and OpenSSL, the Rust standard library, the WebView2 loader, the npm packages of the UI, the build tools that put code into it, the fonts, and what the installer and `uninstall.exe` carry of others: NSIS with its plugins, `nsis_tauri_utils` and the Tauri installer script. It is generated and committed. Never edit it by hand. The installer ships it beside the program, with `LICENSE` as `LICENSE.txt`.
 
 Run this after any change of `Cargo.lock`, the UI packages, a font, the Rust version or the Tauri CLI:
 
@@ -374,6 +392,7 @@ The `notices` job in CI runs the last command on Ubuntu, in every pull request t
 | A licence that is not on the list in `about.toml` | Read it. Add it only if it asks for no more than to keep its notice. For a copyleft or unclear licence, do not add it: drop the crate or ask |
 | A new package in `ui/package.json` | Add it, and its own dependencies, to `NPM_PACKAGES` in `ui/scripts/notices.mjs`, each with its licence file |
 | A new version of `webview2-com-sys` | Find the SDK it carries, copy `LICENSE.txt` of that NuGet package to `ui/scripts/notices/webview2-loader.txt`, and change the two versions in `notices.mjs` |
+| A new version of `libsqlite3-sys` or `openssl-src` | Copy the licence file of the SQLCipher or OpenSSL it carries to `ui/scripts/notices/`, and change the versions in `notices.mjs` |
 | A new font | Add it in `uiNotices` of `ui/scripts/build-notices.mjs`, with its copyright line and licence text |
 | A new version of `@tauri-apps/cli` | Look again at what the installer carries, as below, then change the versions in `notices.mjs` |
 | A new Vite major version or build plugin | Look for its code in `ui/dist`; add its package and licence files to `BUILD_HELPERS` |

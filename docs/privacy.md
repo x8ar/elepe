@@ -28,8 +28,9 @@ Elepé also tells Spotify to play, pause and change the volume as you use the ap
 | Your settings, your Client ID and your choices about updates | The same folder |
 | A small log of when Elepé ran and what failed, with no titles, no account name and no login | The same folder |
 | Your Spotify login. Elepé never sees your password | Windows Credential Manager |
+| The key that opens your shelf and history | Windows Credential Manager |
 
-The history has no time limit: it stays until you delete it. The files of the shelf and history are not encrypted by Elepé. Whoever can open your Windows account can read them.
+The history has no time limit: it stays until you delete it. The files of the shelf and history are encrypted, and only the key on your computer opens them: a copy of the files alone cannot be read. That does not protect them from someone who can open your Windows account, or from a program that runs in it. If the key is lost, for example with a new installation of Windows, nobody can open those files again, and that includes you. Covers, settings and the log are not encrypted by Elepé.
 
 ## Who else receives something
 
@@ -45,10 +46,10 @@ Elepé uses no cookies and lets nobody follow you with them. If Spotify's server
 
 ## Disconnecting and deleting
 
-- **Settings, "Log out", "Delete everything"** deletes your shelf, your history, their copies, the covers and the login, at once. Your settings, your Client ID and the log stay.
+- **Settings, "Log out", "Delete everything"** deletes your shelf, your history, their copies, the covers and the login, at once. Your settings, your Client ID, the log and the key stay. Nothing of your shelf or history is left in the file it opens.
 - **Settings, "Log out", "Keep my shelf"** deletes only the login. Your shelf and history stay on your computer because you chose so, and Elepé stops reading your account.
 - **If the login ends at Spotify**, because six months passed or because you removed Elepé in [your Spotify account](https://www.spotify.com/account/apps/), Elepé cannot read your account any more, but it deletes nothing by itself. Connect again and choose "Delete everything", or uninstall as below.
-- **Uninstalling** keeps your data unless you tick "Also delete my shelf, history, settings and Spotify login".
+- **Uninstalling** keeps your data unless you tick "Also delete my shelf, history, settings and Spotify login". That deletes the key too.
 
 ## Questions
 

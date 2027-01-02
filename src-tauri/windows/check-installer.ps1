@@ -12,6 +12,8 @@ $PSNativeCommandUseErrorActionPreference = $false
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
 $releaseLogin = 'spotify-refresh-token.elepe'
+$releaseKey = 'database-key.elepe'
+$developmentKey = 'database-key.elepe-dev'
 $developmentLogin = 'spotify-refresh-token.elepe-dev'
 # No step may wait for an answer: a box nobody can close fails the check. The
 # whole step that installs and uninstalls takes 8 to 16 s, so this leaves a slow
@@ -482,11 +484,14 @@ $cases = @(
 foreach ($case in $cases) {
     $label = "answer $($case.Answer), flags [$($case.Flags -join ' ')], login planted $($case.Planted)"
     Set-DummyLogin $developmentLogin
+    Set-DummyLogin $developmentKey
     if ($case.Planted) {
         Set-DummyLogin $releaseLogin
+        Set-DummyLogin $releaseKey
     }
     else {
         Remove-DummyLogin $releaseLogin
+        Remove-DummyLogin $releaseKey
     }
     $program = $programs[$case.Answer]
     $resultFile = Join-Path (Split-Path -Parent $program) 'result.txt'
@@ -502,7 +507,9 @@ foreach ($case in $cases) {
 
     Assert-That ($result -cmatch $case.Result) "$label gave '$result', expected $($case.Result)"
     Assert-That ($left -eq $case.Left) "$label left the login: $left, expected $($case.Left)"
+    Assert-That ((Test-Login $releaseKey) -eq $case.Left) "$label left the key: $(-not $case.Left), expected $($case.Left)"
     Assert-That (Test-Login $developmentLogin) "$label removed the development login"
+    Assert-That (Test-Login $developmentKey) "$label removed the development key"
 }
 
 Write-Step 'All checks passed'

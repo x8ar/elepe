@@ -180,6 +180,37 @@ async fn a_close_between_the_rows_and_the_file_is_made_good_by_the_next_try() {
     assert!(!bench.holds_a_word());
 }
 
+/// The same deletion on a database as the app opens it, encryption included.
+#[tokio::test]
+async fn an_encrypted_database_is_emptied_and_opens_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("elepe.db");
+    let open = || Database::open(&path, &crate::key::tests::key()).unwrap();
+    let db = open();
+    let bench = Bench {
+        data: SqliteListenerData::new(db.clone(), &path),
+        db,
+        dir,
+    };
+    bench.fill().await;
+
+    bench.data.erase().await.unwrap();
+
+    let log = fs::metadata(bench.dir.path().join("elepe.db-wal")).unwrap();
+    assert_eq!(log.len(), 0);
+    let Bench { dir, db, data } = bench;
+    drop((db, data));
+    let db = open();
+    let bench = Bench {
+        data: SqliteListenerData::new(db.clone(), &path),
+        db,
+        dir,
+    };
+    for (table, rows) in bench.rows().await {
+        assert_eq!(rows, i64::from(table == "sync_cursors"), "{table}");
+    }
+}
+
 #[tokio::test]
 async fn every_copy_goes_with_its_folder() {
     let bench = Bench::filled().await;

@@ -24,7 +24,7 @@ Known and accepted by the maintainer or still open:
 - Covers move in the flip, the load and the eject, which Spotify's design rules do not want. They stay as approved, and the maintainer takes the risk (2026-12-30).
 - The history is kept with no time limit (section 1.7 of `openspec/changes/first-installer/exploration.md`).
 - "Keep my shelf" keeps personal data after a disconnection, and so does a login that ends at Spotify. Appendix A (5.3) asks to delete it within five days. The maintainer keeps both and takes the risk (2027-01-01): the data is only on the listener's computer and the listener chooses. Spotify confirms that reading nowhere.
-- `elepe.db` is not encrypted, and Annex II asks for encryption at rest. Open; the privacy page says it.
+- `elepe.db` was not encrypted, and Annex II asks for encryption at rest. Done apart, in `odd/tasks/database-encryption.md`.
 
 ## Tasks
 

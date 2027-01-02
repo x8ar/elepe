@@ -527,18 +527,25 @@ fn the_installer_settings_are_exactly_ours() {
     );
 }
 
-/// The name is the one the app's own login is stored under, so the two cannot
-/// drift apart. The development login belongs to the developer.
+/// The names are the ones the app's own login and key are stored under, so they
+/// cannot drift apart. The development login belongs to the developer.
 #[test]
-fn the_hook_deletes_the_released_login_and_no_other() {
+fn the_hook_deletes_the_released_login_and_key_and_no_other() {
+    use crate::database_key::KEY_ACCOUNT;
     use elepe_spotify::auth::{DEVELOPMENT_KEYRING_SERVICE, KEYRING_ACCOUNT, KEYRING_SERVICE};
     let hooks = repo_text(HOOKS);
     let call = format!(
         "System::Call 'advapi32::CredDeleteW(w \"{KEYRING_ACCOUNT}.{KEYRING_SERVICE}\", i 1, i 0) i .r0 ?e'"
     );
 
-    assert_eq!(hooks.matches("CredDeleteW").count(), 1);
-    assert!(hooks.lines().any(|line| line.trim() == call), "{call}");
+    let key = format!(
+        "System::Call 'advapi32::CredDeleteW(w \"{KEY_ACCOUNT}.{KEYRING_SERVICE}\", i 1, i 0)'"
+    );
+
+    assert_eq!(hooks.matches("CredDeleteW").count(), 2);
+    for call in [call, key] {
+        assert!(hooks.lines().any(|line| line.trim() == call), "{call}");
+    }
     assert!(!hooks.contains(DEVELOPMENT_KEYRING_SERVICE));
 }
 
@@ -594,6 +601,27 @@ fn a_login_that_windows_keeps_is_reported() {
     ] {
         assert!(lines.contains(&line), "{line}: {lines:?}");
     }
+}
+
+/// The template says nothing when it cannot delete a file, and without the key
+/// what stays could never be opened.
+#[test]
+fn the_hook_keeps_the_key_while_a_database_or_a_copy_is_left() {
+    let hooks = repo_text(HOOKS);
+    let lines = hook_macro(&hooks, "NSIS_HOOK_POSTUNINSTALL");
+    let call = lines
+        .iter()
+        .position(|line| line.contains("database-key"))
+        .expect("no deletion of the key");
+
+    assert_eq!(
+        lines[call - 3..call],
+        [
+            r#"${IfNot} ${FileExists} "$LOCALAPPDATA\${BUNDLEID}\elepe.db""#,
+            r#"${AndIfNot} ${FileExists} "$LOCALAPPDATA\${BUNDLEID}\elepe.db-wal""#,
+            r#"${AndIfNot} ${FileExists} "$LOCALAPPDATA\${BUNDLEID}\backups\*.*""#,
+        ]
+    );
 }
 
 /// Our file replaces the packaging tool's whole one, so a name left out would be
