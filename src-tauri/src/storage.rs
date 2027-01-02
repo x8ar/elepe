@@ -70,7 +70,9 @@ fn open_database(dir: &Path, keys: &dyn KeyStore) -> Result<Database, OpenError>
     let file = dir.join(DATABASE_FILE);
     let exists = [DATABASE_FILE.to_owned(), format!("{DATABASE_FILE}-wal")]
         .iter()
-        .any(|name| holds_something(&dir.join(name)));
+        .any(|name| holds_something(&dir.join(name)))
+        // The copies need the key as much as the database does.
+        || std::fs::read_dir(dir.join("backups")).is_ok_and(|mut copies| copies.next().is_some());
     Database::open(&file, &database_key::find_or_make(keys, exists)?)
 }
 
@@ -279,6 +281,19 @@ mod tests {
         let failure = open(dir.path(), &keys()).err();
 
         assert_eq!(failure, Some(OpenFailure::Damaged));
+    }
+
+    #[test]
+    fn copies_with_no_database_get_no_other_key_either() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("backups")).unwrap();
+        std::fs::write(dir.path().join("backups").join("a copy"), "x").unwrap();
+        let empty = MemoryKeyStore::default();
+
+        let failure = open(dir.path(), &empty).err();
+
+        assert_eq!(failure, Some(OpenFailure::NoKey));
+        assert_eq!(empty.load(), Ok(None));
     }
 
     /// A first start makes the key before the database, and a start with no key

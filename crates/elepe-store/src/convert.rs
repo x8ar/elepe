@@ -44,15 +44,20 @@ pub enum ConvertError {
     Io(#[from] io::Error),
 }
 
+/// Whether there is a database with no encryption at `path`.
+pub fn is_plain(path: &Path) -> bool {
+    let mut start = [0; 16];
+    let read = fs::File::open(path).and_then(|mut file| file.read_exact(&mut start));
+    read.is_ok() && start == *PLAIN
+}
+
 /// Puts a database encrypted with `key` in the place of the one at `path`. The
 /// old one, which no step writes to, stays beside it under the name it returns.
 ///
 /// The new file takes the place only after it was read back from disk and held
 /// the same. Nobody may open the database meanwhile.
 pub fn encrypt(path: &Path, key: &DatabaseKey) -> Result<PathBuf, ConvertError> {
-    let mut start = [0; 16];
-    let read = fs::File::open(path).and_then(|mut file| file.read_exact(&mut start));
-    if read.is_err() || start != *PLAIN {
+    if !is_plain(path) {
         return Err(ConvertError::NotPlain);
     }
     let (new, old) = (beside(path, "-encrypted"), beside(path, "-plain"));
@@ -119,8 +124,9 @@ fn replace(path: &Path, new: &Path, old: &Path) -> io::Result<()> {
             // SQLite does not always leave its working files.
             Err(error) if error.kind() == io::ErrorKind::NotFound && working(&from) => {}
             Err(error) => {
+                // Every one is tried, and the first failure is what is told.
                 for (from, to) in done.iter().rev() {
-                    fs::rename(to, from)?;
+                    let _ = fs::rename(to, from);
                 }
                 return Err(error);
             }

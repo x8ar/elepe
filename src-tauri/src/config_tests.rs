@@ -603,6 +603,26 @@ fn a_login_that_windows_keeps_is_reported() {
     }
 }
 
+/// The template says nothing when it cannot delete a file, and without the key
+/// what stays could never be opened.
+#[test]
+fn the_hook_keeps_the_key_while_a_database_or_a_copy_is_left() {
+    let hooks = repo_text(HOOKS);
+    let lines = hook_macro(&hooks, "NSIS_HOOK_POSTUNINSTALL");
+    let call = lines
+        .iter()
+        .position(|line| line.contains("database-key"))
+        .expect("no deletion of the key");
+
+    assert_eq!(
+        lines[call - 2..call],
+        [
+            r#"${IfNot} ${FileExists} "$LOCALAPPDATA\${BUNDLEID}\elepe.db""#,
+            r#"${AndIfNot} ${FileExists} "$LOCALAPPDATA\${BUNDLEID}\backups\*.*""#,
+        ]
+    );
+}
+
 /// Our file replaces the packaging tool's whole one, so a name left out would be
 /// an empty text on screen.
 #[test]

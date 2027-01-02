@@ -33,7 +33,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let local = std::env::var("LOCALAPPDATA")?;
     let file = Path::new(&local).join(folder).join(DATABASE_FILE);
-    // A file with no encryption needs no key that is already there.
+    // Before the key: one that is made for an encrypted file would hide that
+    // its own is gone.
+    if !elepe_store::is_plain(&file) {
+        return Err("there is no database without encryption in that copy".into());
+    }
     let key = find_or_make(&identity.keys(), false)
         .map_err(|error| format!("no key: {}", error.kind()))?;
     let old = elepe_store::encrypt(&file, &key)?;

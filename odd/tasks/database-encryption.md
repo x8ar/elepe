@@ -44,7 +44,7 @@ The price: without the key, the history is lost. A new Windows installation, or 
 - [x] **T2** (S1, S5) The store takes a key, and its tests with it. SQLCipher and OpenSSL enter the third-party notices, and CI builds on both systems.
 - [x] **T3** (S2, S3, S4, S6) The key in the credential store, the start box, the uninstaller.
 - [x] **T4** (S7) The tool that converts, tried on invented data.
-- [ ] **T5** An independent verifier over T2 to T4.
+- [x] **T5** An independent verifier over T2 to T4.
 - [x] **T6** (S8) The texts.
 - [ ] **T7** USER: convert both copies and look at them on the real Elepé.
 
@@ -62,3 +62,6 @@ The price: without the key, the history is lost. A new Windows installation, or 
 - T1: it builds on Windows with MSVC. No known text in the database, its write log or a `VACUUM INTO` copy, all three open only with the key, and two copies of the same rows differ. A clean release build went from 28 s to 10 min 52 s, and the program from 1.9 to 4.9 MB, in a trial with nothing but SQLite. Later builds do not repeat it.
 - T2 to T4, found by the tests: SQLCipher answers `PRAGMA page_size` with a text, and SQLite makes an attached file only if the connection may make one. The tests of the deletion look for words in the bytes, so they use a database with no encryption, or they would pass whatever was left.
 - Not run here: the uninstaller's check, which only a CI runner may do, and the builds on Ubuntu.
+- T5, verifier, by reading: no blocker. Fixed from its advisories: the tool asked for a key before it knew that the file was plain, copies with no database did not count as something the key must open, the uninstaller deleted the key also when a file had stayed, the way back from a rename that fails had no test, no deletion ran on an encrypted database, and two sentences of the docs were not exact. Accepted: a credential that roams between work computers. The tool is not safe against a power cut between its renames; the way back is written down. If the app is to convert files by itself, that has to be solved first.
+- The first commit has 884 authored lines, over the 800 of a pull request. It needs the maintainer's word, or a split.
+- After the fixes: 1825 Rust tests and clippy pass. The program of the uninstaller's check compiles and was not run.

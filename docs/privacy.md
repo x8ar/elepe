@@ -46,7 +46,7 @@ Elepé uses no cookies and lets nobody follow you with them. If Spotify's server
 
 ## Disconnecting and deleting
 
-- **Settings, "Log out", "Delete everything"** deletes your shelf, your history, their copies, the covers and the login, at once. Your settings, your Client ID, the log and the key stay. The key opens only an empty file by then.
+- **Settings, "Log out", "Delete everything"** deletes your shelf, your history, their copies, the covers and the login, at once. Your settings, your Client ID, the log and the key stay. Nothing of your shelf or history is left in the file it opens.
 - **Settings, "Log out", "Keep my shelf"** deletes only the login. Your shelf and history stay on your computer because you chose so, and Elepé stops reading your account.
 - **If the login ends at Spotify**, because six months passed or because you removed Elepé in [your Spotify account](https://www.spotify.com/account/apps/), Elepé cannot read your account any more, but it deletes nothing by itself. Connect again and choose "Delete everything", or uninstall as below.
 - **Uninstalling** keeps your data unless you tick "Also delete my shelf, history, settings and Spotify login". That deletes the key too.

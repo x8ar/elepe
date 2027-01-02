@@ -111,3 +111,20 @@ fn a_database_that_is_open_or_damaged_stays_as_it_was() {
     assert!(matches!(encrypt(&path, &key()), Err(ConvertError::Damaged)));
     assert_eq!(files(dir.path()), before);
 }
+
+/// The last name cannot be given, because what it names is gone.
+#[test]
+fn names_that_were_given_go_back_when_a_later_one_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = old_database(dir.path());
+    let before = files(dir.path());
+
+    let error = replace(
+        &path,
+        &dir.path().join("missing"),
+        &dir.path().join("elepe.db-plain"),
+    );
+
+    assert_eq!(error.unwrap_err().kind(), io::ErrorKind::NotFound);
+    assert_eq!(files(dir.path()), before);
+}
