@@ -20,6 +20,16 @@ const PAUSE: QuotaPause = QuotaPause {
     until: UtcMillis(2_000),
 };
 
+/// A database as the app opens it but for the encryption, which would hide from
+/// these tests what a deletion leaves in the files.
+fn readable(path: &Path) -> Connection {
+    let mut conn = Connection::open(path).unwrap();
+    conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+    conn.pragma_update(None, "foreign_keys", true).unwrap();
+    crate::migrations::all().to_latest(&mut conn).unwrap();
+    conn
+}
+
 struct Bench {
     dir: TempDir,
     db: Database,
@@ -31,7 +41,7 @@ impl Bench {
     async fn filled() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("elepe.db");
-        let db = Database::open(&path).unwrap();
+        let db = Database::from_connection(readable(&path));
         let bench = Self {
             data: SqliteListenerData::new(db.clone(), &path),
             db,

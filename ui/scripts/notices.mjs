@@ -12,6 +12,14 @@ const WEBVIEW2_CRATE = { name: "webview2-com-sys", version: "0.39.1" };
 const WEBVIEW2_SDK = "1.0.3800.47";
 
 /**
+ * The crates that carry C code of others, which cargo-about does not see: it
+ * reads the licence of the crate alone.
+ */
+const SQLCIPHER_CRATE = { name: "libsqlite3-sys", version: "0.38.2" };
+const SQLCIPHER_VERSION = "4.14.0";
+const OPENSSL_CRATE = { name: "openssl-src", version: "400.1.1+4.1.1" };
+
+/**
  * The Tauri CLI whose installer was looked at, and the versions it downloads and
  * builds the installer and `uninstall.exe` with. Their licence texts are in
  * `notices/`, so another CLI stops the generator until someone looks again.
@@ -237,6 +245,45 @@ export function checkWebview2(aboutJson) {
   }
 }
 
+/**
+ * SQLCipher and OpenSSL, with the licence files that came with their code.
+ *
+ * @param {string} lockfile Cargo.lock
+ * @param {{ sqlcipher: string, openssl: string }} texts
+ * @returns {Notice[]}
+ */
+export function databaseNotices(lockfile, { sqlcipher, openssl }) {
+  const packages = lockfile.replace(/\r\n/g, "\n");
+  for (const { name, version } of [SQLCIPHER_CRATE, OPENSSL_CRATE]) {
+    const versions = [...packages.matchAll(/^name = "([^"]+)"\nversion = "([^"]+)"$/gm)]
+      .filter((match) => match[1] === name)
+      .map((match) => match[2]);
+    if (versions.length !== 1 || versions[0] !== version) {
+      throw new Error(
+        `${name} is ${versions.join(", ") || "not there"}, and the licence of the code it ` +
+          `carries was read for ${version}. Read it again, then change ui/scripts/notices.mjs.`,
+      );
+    }
+  }
+  const opensslVersion = OPENSSL_CRATE.version.split("+")[1];
+  return [
+    {
+      name: "SQLCipher",
+      version: SQLCIPHER_VERSION,
+      licence: "BSD-3-Clause",
+      url: `https://github.com/sqlcipher/sqlcipher/tree/v${SQLCIPHER_VERSION}`,
+      text: sqlcipher,
+    },
+    {
+      name: "OpenSSL",
+      version: opensslVersion,
+      licence: "Apache-2.0",
+      url: `https://github.com/openssl/openssl/tree/openssl-${opensslVersion}`,
+      text: openssl,
+    },
+  ];
+}
+
 /** The CLI builds the installer, so what it carries changes with the CLI. */
 export function checkTauriCli(lockfile) {
   const found = lockfile.matchAll(/^ {2}'@tauri-apps\/cli@([^'(]+)/gm);
@@ -348,7 +395,7 @@ function renderPart(heading, about, notices) {
 }
 
 /**
- * @param {{ crates: Notice[], std: Notice[], webview2: Notice[], ui: Notice[],
+ * @param {{ crates: Notice[], database: Notice[], std: Notice[], webview2: Notice[], ui: Notice[],
  *   installer: Notice[] }} parts
  * @returns {string} plain text with LF line ends and one final newline
  */
@@ -360,6 +407,11 @@ export function renderNotices(parts) {
         "and licence texts. The source of each part can be got from the link beside its\n" +
         "name.",
       renderPart("Rust crates", "The crates in the Windows program.", parts.crates),
+      renderPart(
+        "Database encryption",
+        "SQLCipher, which is SQLite with encryption, and the part of OpenSSL it uses.",
+        parts.database,
+      ),
       renderPart("Rust standard library", aboutLibrary(parts.std), parts.std),
       renderPart("WebView2 loader", "From the Microsoft WebView2 SDK.", parts.webview2),
       renderPart(

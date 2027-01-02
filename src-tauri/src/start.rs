@@ -101,6 +101,10 @@ const fn database_reason(failure: OpenFailure) -> &'static str {
             "The file with your shelf and history is damaged and cannot be read. \
              Make a copy of the folder below before you try to fix anything."
         }
+        OpenFailure::NoKey => {
+            "Windows did not give Elepé the key that opens your shelf and history. \
+             Restart your computer and open Elepé again."
+        }
         OpenFailure::NoPermission => {
             "Windows does not let Elepé read or change the file with your shelf and history."
         }
@@ -406,7 +410,7 @@ mod tests {
     use crate::log;
     use crate::log::fields::{self, Value};
 
-    const ALL: [StartFailure; 14] = [
+    const ALL: [StartFailure; 15] = [
         StartFailure::App,
         StartFailure::DataFolder,
         StartFailure::WebRuntime,
@@ -416,6 +420,7 @@ mod tests {
         StartFailure::Database(OpenFailure::Locked),
         StartFailure::Database(OpenFailure::Held),
         StartFailure::Database(OpenFailure::Damaged),
+        StartFailure::Database(OpenFailure::NoKey),
         StartFailure::Database(OpenFailure::NoPermission),
         StartFailure::Database(OpenFailure::DiskFull),
         StartFailure::Database(OpenFailure::CopyFailed),
@@ -430,7 +435,7 @@ mod tests {
 
     /// The reason of each case of the database, as the maintainer approved it.
     /// Only the first ends with no full stop: it ends with an address.
-    const DATABASE_REASONS: [(OpenFailure, &str); 9] = [
+    const DATABASE_REASONS: [(OpenFailure, &str); 10] = [
         (
             OpenFailure::Newer,
             "Your shelf and history were saved by a newer version of Elepé. \
@@ -443,6 +448,11 @@ mod tests {
             OpenFailure::Damaged,
             "The file with your shelf and history is damaged and cannot be read. \
              Make a copy of the folder below before you try to fix anything.",
+        ),
+        (
+            OpenFailure::NoKey,
+            "Windows did not give Elepé the key that opens your shelf and history. \
+             Restart your computer and open Elepé again.",
         ),
         (
             OpenFailure::NoPermission,

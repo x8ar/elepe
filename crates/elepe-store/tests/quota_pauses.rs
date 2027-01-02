@@ -1,10 +1,12 @@
 //! The quota pauses against SQLite: they outlive a restart, in rows of
 //! `sync_cursors` that older builds do not read.
 
+mod common;
+
+use common::{connect, key};
 use elepe_core::model::UtcMillis;
 use elepe_core::ports::{PlayLog, QuotaPause, QuotaPauseRepo, RequestKind};
 use elepe_store::{Database, SqlitePlayLog, SqliteQuotaPauses};
-use rusqlite::Connection;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -41,15 +43,15 @@ async fn a_pause_of_each_kind_survives_a_reopened_database() -> TestResult {
         pause(RequestKind::RecentPlays, 3),
         pause(RequestKind::Account, 4),
     ];
-    let pauses = SqliteQuotaPauses::new(Database::open(&path)?);
+    let pauses = SqliteQuotaPauses::new(Database::open(&path, &key())?);
     for pause in &saved {
         pauses.save(OWNER, pause).await?;
     }
 
-    let reopened = SqliteQuotaPauses::new(Database::open(&path)?);
+    let reopened = SqliteQuotaPauses::new(Database::open(&path, &key())?);
 
     assert_eq!(loaded(&reopened, OWNER).await?, saved);
-    let rows: Vec<(String, String)> = Connection::open(&path)?
+    let rows: Vec<(String, String)> = connect(&path)?
         .prepare("SELECT name, value FROM sync_cursors ORDER BY name")?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<Result<_, _>>()?;
@@ -104,9 +106,9 @@ async fn another_owner_gets_no_pause() -> TestResult {
 async fn a_value_that_cannot_be_read_is_left_out_and_the_others_are_kept() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("elepe.db");
-    let pauses = SqliteQuotaPauses::new(Database::open(&path)?);
+    let pauses = SqliteQuotaPauses::new(Database::open(&path, &key())?);
     pauses.save(OWNER, &pause(RequestKind::Account, 1)).await?;
-    let conn = Connection::open(&path)?;
+    let conn = connect(&path)?;
     let at = "2026-12-21T12:00:00.000Z";
 
     for value in [

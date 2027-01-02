@@ -19,6 +19,7 @@ import {
   checkTauriCli,
   checkWebview2,
   crateNotices,
+  databaseNotices,
   installerNotices,
   renderNotices,
   stdNotices,
@@ -136,6 +137,14 @@ function installer() {
   });
 }
 
+function database() {
+  const text = (name) => read(join(ui, "scripts/notices", name));
+  return databaseNotices(read(join(root, "Cargo.lock")), {
+    sqlcipher: text("sqlcipher.txt"),
+    openssl: text("openssl.txt"),
+  });
+}
+
 function build() {
   checkTauriCli(read(join(root, "pnpm-lock.yaml")));
   const about = cargoAbout();
@@ -144,6 +153,7 @@ function build() {
 
   return renderNotices({
     crates: crateNotices(about, ownFiles),
+    database: database(),
     std: stdNotices(read(join(sysroot, "share/doc/rust/COPYRIGHT-library.html"))),
     webview2: [webview2Notice(read(join(ui, "scripts/notices/webview2-loader.txt")))],
     ui: uiNotices(),

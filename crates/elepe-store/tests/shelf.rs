@@ -1,6 +1,9 @@
 //! The shelf repository against in-memory SQLite, and the shelf sync use
 //! case running over the real repository.
 
+mod common;
+
+use common::{connect, key};
 use elepe_core::model::{Album, Track};
 use elepe_core::ports::{AlbumDetails, LibraryPort, ShelfRepo};
 use elepe_core::shelf::sync_shelf;
@@ -291,7 +294,7 @@ async fn updating_the_details_leaves_the_tracks_the_count_and_the_save_time() ->
     const LONG_AGO: &str = "2020-01-01T00:00:00.000Z";
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("elepe.db");
-    let shelf = SqliteShelf::new(Database::open(&path)?);
+    let shelf = SqliteShelf::new(Database::open(&path, &key())?);
     let original = album(
         "a",
         "Old",
@@ -303,7 +306,7 @@ async fn updating_the_details_leaves_the_tracks_the_count_and_the_save_time() ->
     );
     let other = album("b", "B", &["X"], vec![track(3, 30)]);
     shelf.upsert(&[original.clone(), other.clone()]).await?;
-    let conn = Connection::open(&path)?;
+    let conn = connect(&path)?;
     conn.execute(
         "UPDATE albums SET saved_at = ?1, fetched_at = ?1",
         [LONG_AGO],
@@ -386,11 +389,11 @@ async fn retaining_nothing_empties_the_shelf_and_unknown_ids_are_ignored() -> Te
 async fn removing_an_album_leaves_play_history_alone() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("elepe.db");
-    let shelf = SqliteShelf::new(Database::open(&path)?);
+    let shelf = SqliteShelf::new(Database::open(&path, &key())?);
     shelf
         .upsert(&[album("a", "A", &["X"], vec![track(1, 1)])])
         .await?;
-    Connection::open(&path)?.execute_batch(
+    connect(&path)?.execute_batch(
         "INSERT INTO plays (track_uri, played_at, source)
              VALUES ('spotify:track:1', '2026-01-01T00:00:00.000Z', 'recently_played');
          INSERT INTO album_listens (album_id, started_at, status)
@@ -399,7 +402,7 @@ async fn removing_an_album_leaves_play_history_alone() -> TestResult {
 
     shelf.retain_only(&[]).await?;
 
-    let conn = Connection::open(&path)?;
+    let conn = connect(&path)?;
     let count = |table: &str| -> Result<i64, rusqlite::Error> {
         conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
             row.get(0)
@@ -437,12 +440,12 @@ fn history(conn: &Connection) -> Result<Vec<String>, rusqlite::Error> {
 async fn new_discs_for_a_stored_album_leave_its_history_rows_as_they_are() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("elepe.db");
-    let shelf = SqliteShelf::new(Database::open(&path)?);
+    let shelf = SqliteShelf::new(Database::open(&path, &key())?);
     let tracks = vec![track(1, 10), track(2, 20)];
     shelf
         .upsert(&[album("a", "A", &["X"], tracks.clone())])
         .await?;
-    let conn = Connection::open(&path)?;
+    let conn = connect(&path)?;
     // Heard on sides A and B, the letters of the one-disc pressing.
     conn.execute_batch(
         "INSERT INTO plays (track_uri, played_at, source)

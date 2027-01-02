@@ -5,6 +5,8 @@
 //!
 //! - [`Database`]: one connection behind a mutex, opened with the embedded
 //!   migrations applied. Calls run on the blocking thread pool.
+//! - [`DatabaseKey`]: what the file and its copies are encrypted with. Who
+//!   opens the database keeps it.
 //! - [`SqliteShelf`]: the [`ShelfRepo`](elepe_core::ports::ShelfRepo)
 //!   implementation, the local copy of the user's saved albums.
 //!
@@ -23,7 +25,9 @@
 //! Removing an album from the shelf never touches the listening history.
 
 mod backup;
+mod contents;
 mod db;
+mod key;
 mod listen_log;
 mod listener_data;
 mod migrations;
@@ -34,6 +38,7 @@ mod shelf_repo;
 mod time;
 
 pub use db::{Database, StoreError};
+pub use key::DatabaseKey;
 pub use listen_log::SqliteListenLog;
 pub use listener_data::SqliteListenerData;
 pub use open::{OpenError, OpenFailure};

@@ -1,11 +1,13 @@
 //! The play log and its cursor against SQLite.
 
+mod common;
+
+use common::{connect, key};
 use elepe_core::history::sync_recent_plays;
 use elepe_core::model::UtcMillis;
 use elepe_core::ports::{PlayLog, PlayRecord, PlaySource, PortErrorKind};
 use elepe_core::testing::FakeRecentPlays;
 use elepe_store::{Database, SqlitePlayLog};
-use rusqlite::Connection;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -84,12 +86,12 @@ async fn the_cursor_starts_empty_and_is_replaced_by_the_latest_value() -> TestRe
 async fn plays_and_the_cursor_survive_a_restart() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("elepe.db");
-    let before = SqlitePlayLog::new(Database::open(&path)?);
+    let before = SqlitePlayLog::new(Database::open(&path, &key())?);
     before.insert(&[play("a", 1_000)]).await?;
     before.set_cursor(UtcMillis(1_000)).await?;
     drop(before);
 
-    let after = SqlitePlayLog::new(Database::open(&path)?);
+    let after = SqlitePlayLog::new(Database::open(&path, &key())?);
 
     assert_eq!(after.recent(10).await?, [play("a", 1_000)]);
     assert_eq!(after.cursor().await?, Some(UtcMillis(1_000)));
@@ -100,11 +102,11 @@ async fn plays_and_the_cursor_survive_a_restart() -> TestResult {
 async fn times_are_stored_as_utc_text_under_the_documented_cursor_name() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("elepe.db");
-    let log = SqlitePlayLog::new(Database::open(&path)?);
+    let log = SqlitePlayLog::new(Database::open(&path, &key())?);
     log.insert(&[play("a", 1_700_000_000_123)]).await?;
     log.set_cursor(UtcMillis(1_700_000_000_123)).await?;
 
-    let conn = Connection::open(&path)?;
+    let conn = connect(&path)?;
     let played_at: String = conn.query_row("SELECT played_at FROM plays", [], |row| row.get(0))?;
     let cursor: String = conn.query_row(
         "SELECT value FROM sync_cursors WHERE name = 'recently_played_after'",
@@ -121,8 +123,8 @@ async fn times_are_stored_as_utc_text_under_the_documented_cursor_name() -> Test
 async fn a_cursor_that_is_not_a_time_is_reported_as_a_storage_error() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("elepe.db");
-    let log = SqlitePlayLog::new(Database::open(&path)?);
-    Connection::open(&path)?.execute(
+    let log = SqlitePlayLog::new(Database::open(&path, &key())?);
+    connect(&path)?.execute(
         "INSERT INTO sync_cursors (name, value, updated_at) VALUES ('recently_played_after', 'later', 'now')",
         [],
     )?;

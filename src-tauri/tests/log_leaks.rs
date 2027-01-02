@@ -49,6 +49,7 @@ use elepe_lib::commands::error::IpcError;
 use elepe_lib::commands::preferences::PreferencesService;
 use elepe_lib::commands::screen;
 use elepe_lib::commands::shelf::ShelfService;
+use elepe_lib::database_key::MemoryKeyStore;
 use elepe_lib::identity::Identity;
 use elepe_lib::log;
 use elepe_lib::log::layer::layer;
@@ -846,10 +847,20 @@ async fn playback_flow(world: &World) -> TestResult {
     Ok(())
 }
 
+/// What the key of every database here is made of.
+const KEY_BYTE: u8 = 0xa7;
+
+/// A connection beside the app's own, with its key.
+fn connect(folder: &std::path::Path) -> TestResult<rusqlite::Connection> {
+    let conn = rusqlite::Connection::open(folder.join(storage::DATABASE_FILE))?;
+    conn.pragma_update(None, "key", format!("x'{}'", "a7".repeat(32)))?;
+    Ok(conn)
+}
+
 /// A database as schema 2 left it, which holds planted values.
 fn older_database(folder: &std::path::Path) -> TestResult {
     std::fs::create_dir_all(folder)?;
-    let conn = rusqlite::Connection::open(folder.join(storage::DATABASE_FILE))?;
+    let conn = connect(folder)?;
     conn.execute_batch(include_str!(
         "../../crates/elepe-store/src/migrations/001_initial.sql"
     ))?;
@@ -872,6 +883,7 @@ fn older_database(folder: &std::path::Path) -> TestResult {
 /// again. It gives the line each of them must have written, with nothing after
 /// the values: the two of the updated one come last, in their order.
 fn database_flow(files: &std::path::Path) -> TestResult<[String; 7]> {
+    let keys = MemoryKeyStore::with(KEY_BYTE);
     let blocked = files.join("blocked");
     std::fs::create_dir_all(&blocked)?;
     std::fs::write(blocked.join(USER), "a file where a folder should be")?;
@@ -879,25 +891,21 @@ fn database_flow(files: &std::path::Path) -> TestResult<[String; 7]> {
     let Err(refused) = std::fs::create_dir_all(&folder) else {
         return Err("the folder was made".into());
     };
-    let blocked_case = storage::open(&folder).err();
+    let blocked_case = storage::open(&folder, &keys).err();
 
     let taken = files.join(USER).join("elepe");
     std::fs::create_dir_all(taken.join(storage::DATABASE_FILE))?;
-    let taken_case = storage::open(&taken).err();
+    let taken_case = storage::open(&taken, &keys).err();
 
     let newer = files.join(USER).join("newer");
-    drop(storage::open(&newer));
-    // The schema number is the four bytes at 60 of the file's header.
-    let file = newer.join(storage::DATABASE_FILE);
-    let mut bytes = std::fs::read(&file)?;
-    bytes[60..64].copy_from_slice(&99_u32.to_be_bytes());
-    std::fs::write(&file, bytes)?;
-    let newer_case = storage::open(&newer).err();
+    drop(storage::open(&newer, &keys));
+    connect(&newer)?.pragma_update(None, "user_version", 99)?;
+    let newer_case = storage::open(&newer, &keys).err();
 
     let damaged = files.join(USER).join("damaged");
     std::fs::create_dir_all(&damaged)?;
     std::fs::write(damaged.join(storage::DATABASE_FILE), [0x5a; 4096])?;
-    let damaged_case = storage::open(&damaged).err();
+    let damaged_case = storage::open(&damaged, &keys).err();
 
     let cases = [blocked_case, taken_case, newer_case, damaged_case];
     let expected = [
@@ -912,15 +920,14 @@ fn database_flow(files: &std::path::Path) -> TestResult<[String; 7]> {
 
     let older = files.join(USER).join("older");
     older_database(&older)?;
-    storage::open(&older).map_err(OpenFailure::code)?;
+    storage::open(&older, &keys).map_err(OpenFailure::code)?;
 
     let stuck = files.join(USER).join("stuck");
     older_database(&stuck)?;
     // The column the next script adds is there already, so that script fails.
-    rusqlite::Connection::open(stuck.join(storage::DATABASE_FILE))?
-        .execute_batch("ALTER TABLE album_tracks ADD COLUMN disc_number INTEGER")?;
+    connect(&stuck)?.execute_batch("ALTER TABLE album_tracks ADD COLUMN disc_number INTEGER")?;
     for _ in 0..2 {
-        let case = storage::open(&stuck).err();
+        let case = storage::open(&stuck, &keys).err();
         if case != Some(OpenFailure::UpdateFailed) {
             return Err(format!("the case was {case:?}").into());
         }
@@ -1427,7 +1434,9 @@ async fn nothing_planted_reaches_the_log() -> TestResult {
     for own in [files.path().to_owned(), files.path().canonicalize()?] {
         planted.add(own.to_string_lossy());
     }
-    let data = storage::open(&files.path().join("data")).map_err(OpenFailure::code)?;
+    let data = storage::open(&files.path().join("data"), &MemoryKeyStore::with(KEY_BYTE))
+        .map_err(OpenFailure::code)?;
+    planted.add("a7".repeat(32));
     let world = World::new(planted.clone()).await;
     for entered in [REFUSED_TEXT, SECRET_SHAPED, ENTERED_ID, OTHER_ID] {
         planted.add(entered);

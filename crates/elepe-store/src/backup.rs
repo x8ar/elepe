@@ -6,7 +6,6 @@
 //! removes only our own unfinished copy and its journal. The finished copies go
 //! when the listener deletes everything ([`remove_all`]), and never otherwise.
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use std::{fs, io, thread};
@@ -15,6 +14,8 @@ use elepe_core::model::UtcMillis;
 use rusqlite::{Connection, OpenFlags};
 use rusqlite_migration::Migrations;
 
+use crate::contents;
+use crate::key::DatabaseKey;
 use crate::open::{self, OpenError, OpenFailure, Patience, Stage};
 
 #[cfg(test)]
@@ -38,13 +39,14 @@ struct Checked(PathBuf);
 /// one: the ordinary open then says what it is.
 pub(crate) fn update(
     path: &Path,
+    key: &DatabaseKey,
     migrations: &Migrations<'_>,
     patience: Patience,
 ) -> Result<(), OpenError> {
     let source = |error: rusqlite::Error| OpenError::sqlite(&error, Stage::Source);
     let changing = |error: rusqlite::Error| OpenError::sqlite(&error, Stage::Update);
 
-    let mut conn = hold(path, patience).map_err(source)?;
+    let mut conn = hold(path, key, patience).map_err(source)?;
     // Another program may have changed the database before the hold.
     let number = user_version(&conn).map_err(source)?;
     if number < 0
@@ -59,7 +61,7 @@ pub(crate) fn update(
     if !whole(&conn).map_err(source)? {
         return Err(OpenError::found(OpenFailure::Damaged, "Check"));
     }
-    let outcome = copy(&conn, path, number, patience)?;
+    let outcome = copy(&conn, path, key, number, patience)?;
     tracing::info!(
         outcome,
         "a copy of the database was made before a schema change"
@@ -76,8 +78,8 @@ pub(crate) fn update(
 
 /// A connection that no other program can read or write beside until it
 /// closes. Closing it does not fold the write log.
-fn hold(path: &Path, patience: Patience) -> rusqlite::Result<Connection> {
-    let conn = open::connect(path, patience.total)?;
+fn hold(path: &Path, key: &DatabaseKey, patience: Patience) -> rusqlite::Result<Connection> {
+    let conn = open::connect(path, key, patience.total)?;
     // Before the first read, and only for this file: not for the copy that is
     // attached to the connection while it is made.
     conn.pragma_update(Some("main"), "locking_mode", "EXCLUSIVE")?;
@@ -96,10 +98,11 @@ fn whole(conn: &Connection) -> rusqlite::Result<bool> {
 }
 
 /// Puts a checked copy of the held database in the folder of the copies, unless
-/// an identical one is there. It gives the word for the log: `New` or `Reused`.
+/// one that holds the same is there. It gives the word for the log: `New` or `Reused`.
 fn copy(
     conn: &Connection,
     path: &Path,
+    key: &DatabaseKey,
     number: i64,
     patience: Patience,
 ) -> Result<&'static str, OpenError> {
@@ -116,12 +119,12 @@ fn copy(
         .to_str()
         .ok_or_else(|| OpenError::found(OpenFailure::CopyFailed, "Path"))?;
     // It reads through SQLite, so rows that are only in the write log are in
-    // the copy too.
+    // the copy too, and it gives the copy the same key.
     conn.execute("VACUUM INTO ?1", [target])
         .map_err(|error| OpenError::sqlite(&error, Stage::Copy))?;
-    let checked = check_copy(unfinished, number, patience)?;
+    let checked = check_copy(unfinished, key, number, patience)?;
     // A change that fails on every start must not fill the disk.
-    if kept_already(&folder, &checked, number) {
+    if kept_already(&folder, &checked, key, number) {
         remove(&checked.0, patience).map_err(system)?;
         return Ok("Reused");
     }
@@ -140,10 +143,14 @@ fn remove(file: &Path, patience: Patience) -> io::Result<()> {
 /// Reads the copy back, which must be whole and have the number it was made
 /// from, and saves it to disk. SQLite does not load `CHECK` rules on a database
 /// opened read only, so those are judged on the source alone.
-fn check_copy(copy: PathBuf, number: i64, patience: Patience) -> Result<Checked, OpenError> {
+fn check_copy(
+    copy: PathBuf,
+    key: &DatabaseKey,
+    number: i64,
+    patience: Patience,
+) -> Result<Checked, OpenError> {
     let failed = |error: rusqlite::Error| OpenError::sqlite(&error, Stage::Copy);
-    let conn =
-        Connection::open_with_flags(&copy, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(failed)?;
+    let conn = read_only(&copy, key).map_err(failed)?;
     if !(whole(&conn).map_err(failed)? && user_version(&conn).map_err(failed)? == number) {
         return Err(OpenError::found(OpenFailure::CopyFailed, "Check"));
     }
@@ -153,6 +160,13 @@ fn check_copy(copy: PathBuf, number: i64, patience: Patience) -> Result<Checked,
     })
     .map_err(|error| OpenError::system(&error, Stage::Copy))?;
     Ok(Checked(copy))
+}
+
+/// Opens a copy so that reading it changes nothing.
+fn read_only(copy: &Path, key: &DatabaseKey) -> rusqlite::Result<Connection> {
+    let conn = Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    key.unlock(&conn)?;
+    Ok(conn)
 }
 
 /// Gives the checked copy a finished name that says its schema and the time,
@@ -185,19 +199,20 @@ fn keep(
     when_free(patience, || fs::rename(&unfinished, &finished)).map_err(system)
 }
 
-/// Whether a finished copy of this schema holds exactly these bytes. A copy
+/// Whether a finished copy of this schema holds the same, to the last row. A copy
 /// that cannot be read is left alone and does not count.
-fn kept_already(folder: &Path, checked: &Checked, number: i64) -> bool {
-    let Ok(entries) = fs::read_dir(folder) else {
+fn kept_already(folder: &Path, checked: &Checked, key: &DatabaseKey, number: i64) -> bool {
+    let (Ok(entries), Ok(new)) = (fs::read_dir(folder), read_only(&checked.0, key)) else {
         return false;
     };
+    let same = |copy: &Path| contents::same(&read_only(copy, key)?, &new);
     entries.flatten().any(|entry| {
         let name = entry.file_name();
         name.to_str()
             .is_some_and(|name| is_finished_copy(name, number))
             // Not a folder, and not a link to a file somewhere else.
             && entry.file_type().is_ok_and(|kind| kind.is_file())
-            && same_bytes(&entry.path(), &checked.0).unwrap_or(false)
+            && same(&entry.path()).unwrap_or(false)
     })
 }
 
@@ -248,27 +263,6 @@ pub(crate) fn remove_all(path: &Path, patience: Patience) -> io::Result<()> {
     // Refused while anything is left in it, which is then not ours.
     let _ = fs::remove_dir(&folder);
     Ok(())
-}
-
-/// Whether two files hold the same bytes, read one block at a time.
-fn same_bytes(one: &Path, other: &Path) -> io::Result<bool> {
-    const BLOCK: usize = 64 * 1024;
-    let (mut one, mut other) = (fs::File::open(one)?, fs::File::open(other)?);
-    let mut left = one.metadata()?.len();
-    if other.metadata()?.len() != left {
-        return Ok(false);
-    }
-    let (mut first, mut second) = (vec![0; BLOCK], vec![0; BLOCK]);
-    while left > 0 {
-        let size = usize::try_from(left).map_or(BLOCK, |left| left.min(BLOCK));
-        one.read_exact(&mut first[..size])?;
-        other.read_exact(&mut second[..size])?;
-        if first[..size] != second[..size] {
-            return Ok(false);
-        }
-        left -= size as u64;
-    }
-    Ok(true)
 }
 
 /// Whether anything has this name. A name that cannot be looked up is an

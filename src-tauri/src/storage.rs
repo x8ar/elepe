@@ -10,6 +10,8 @@ use elepe_store::{
     SqliteQuotaPauses, SqliteShelf,
 };
 
+use crate::database_key::{self, KeyStore};
+
 /// The database file inside the listener's folder (see
 /// [`crate::identity::data_dir`]).
 pub const DATABASE_FILE: &str = "elepe.db";
@@ -28,10 +30,10 @@ pub struct Storage {
     pub data: Arc<dyn ListenerData>,
 }
 
-/// Opens the database under `dir`. When it cannot be opened it gives the case,
+/// Opens the database under `dir` with the key in `keys`. When it cannot be opened it gives the case,
 /// after writing it to the log, and the start must not go on.
-pub fn open(dir: &Path) -> Result<Storage, OpenFailure> {
-    let db = open_database(dir).map_err(|error| {
+pub fn open(dir: &Path, keys: &dyn KeyStore) -> Result<Storage, OpenFailure> {
+    let db = open_database(dir, keys).map_err(|error| {
         tracing::error!(
             code = error.failure().code(),
             kind = error.kind(),
@@ -63,22 +65,41 @@ pub(crate) fn io_code(error: &io::Error) -> String {
     format!("{:?}", error.kind())
 }
 
-fn open_database(dir: &Path) -> Result<Database, OpenError> {
+fn open_database(dir: &Path, keys: &dyn KeyStore) -> Result<Database, OpenError> {
     std::fs::create_dir_all(dir).map_err(|error| OpenError::from_folder(&error))?;
-    Database::open(&dir.join(DATABASE_FILE))
+    let file = dir.join(DATABASE_FILE);
+    let exists = [DATABASE_FILE.to_owned(), format!("{DATABASE_FILE}-wal")]
+        .iter()
+        .any(|name| holds_something(&dir.join(name)));
+    Database::open(&file, &database_key::find_or_make(keys, exists)?)
+}
+
+/// Whether there is a file with something in it. One that cannot be looked at
+/// counts, and a folder, which the open refuses by itself, does not.
+fn holds_something(file: &Path) -> bool {
+    match std::fs::metadata(file) {
+        Ok(found) => found.is_file() && found.len() > 0,
+        Err(error) => error.kind() != io::ErrorKind::NotFound,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::database_key::MemoryKeyStore;
     use elepe_core::model::{Album, Track, UtcMillis};
     use elepe_core::ports::{
         AlbumListenStatus, HeardAlbum, PlayRecord, PlaySource, QuotaPause, RequestKind,
     };
 
+    /// A store with the same key every time, as the one of the system.
+    fn keys() -> MemoryKeyStore {
+        MemoryKeyStore::with(7)
+    }
+
     /// The storage of a folder that can be used.
     fn opened(dir: &Path) -> Storage {
-        open(dir).unwrap_or_else(|failure| panic!("{failure:?}"))
+        open(dir, &keys()).unwrap_or_else(|failure| panic!("{failure:?}"))
     }
 
     /// A folder name that stands for the listener's user name.
@@ -99,7 +120,7 @@ mod tests {
         let folder = blocker.join("elepe");
         let expected = io_code(&std::fs::create_dir_all(&folder).unwrap_err());
 
-        let error = open_database(&folder).unwrap_err();
+        let error = open_database(&folder, &keys()).unwrap_err();
 
         assert_eq!(error.failure(), OpenFailure::Other);
         assert_eq!(error.kind(), expected);
@@ -113,7 +134,7 @@ mod tests {
         // A folder where the database file should be.
         std::fs::create_dir_all(folder.join(DATABASE_FILE)).unwrap();
 
-        let error = open_database(&folder).unwrap_err();
+        let error = open_database(&folder, &keys()).unwrap_err();
 
         assert_eq!(error.failure(), OpenFailure::Other);
         assert_eq!(error.kind(), "IsADirectory");
@@ -245,7 +266,7 @@ mod tests {
         let blocker = dir.path().join("not-a-directory");
         std::fs::write(&blocker, "x").unwrap();
 
-        let failure = open(&blocker.join("elepe")).err();
+        let failure = open(&blocker.join("elepe"), &keys()).err();
 
         assert_eq!(failure, Some(OpenFailure::Other));
     }
@@ -255,8 +276,33 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join(DATABASE_FILE), [0x5a; 4096]).unwrap();
 
-        let failure = open(dir.path()).err();
+        let failure = open(dir.path(), &keys()).err();
 
         assert_eq!(failure, Some(OpenFailure::Damaged));
+    }
+
+    /// A first start makes the key before the database, and a start with no key
+    /// changes nothing beside a database, or the write log of one.
+    #[test]
+    fn a_database_whose_key_is_gone_stays_as_it_was_and_gets_no_other_key() {
+        for name in [DATABASE_FILE, "elepe.db-wal"] {
+            let dir = tempfile::tempdir().unwrap();
+            let first = MemoryKeyStore::default();
+            drop(open(dir.path(), &first).ok().unwrap());
+            assert!(first.load().unwrap().is_some());
+            let file = dir.path().join(name);
+            if name != DATABASE_FILE {
+                std::fs::rename(dir.path().join(DATABASE_FILE), &file).unwrap();
+            }
+            let bytes = std::fs::read(&file).unwrap();
+            let empty = MemoryKeyStore::default();
+
+            let failure = open(dir.path(), &empty).err();
+
+            assert_eq!(failure, Some(OpenFailure::NoKey), "{name}");
+            assert_eq!(empty.load(), Ok(None), "{name}");
+            assert_eq!(std::fs::read(&file).unwrap(), bytes, "{name}");
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1, "{name}");
+        }
     }
 }

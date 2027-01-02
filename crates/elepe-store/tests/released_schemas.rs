@@ -1,6 +1,9 @@
 //! Released schemas stay readable: a frozen example of each one opens with
 //! every row, and no released script is edited.
 
+mod common;
+
+use common::{connect, key};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::PathBuf;
@@ -149,10 +152,10 @@ fn opens_as_a_new_database_with_every_row(version: i64) -> TestResult {
     let dir = tempfile::tempdir()?;
     let new = dir.path().join("new.db");
     let old = dir.path().join("elepe.db");
-    Database::open(&new)?;
-    Connection::open(&old)?.execute_batch(&script)?;
+    Database::open(&new, &key())?;
+    connect(&old)?.execute_batch(&script)?;
     let before = {
-        let conn = Connection::open(&old)?;
+        let conn = connect(&old)?;
         assert_eq!(user_version(&conn)?, version);
         snapshot(&conn)?
     };
@@ -160,10 +163,10 @@ fn opens_as_a_new_database_with_every_row(version: i64) -> TestResult {
         assert_ne!(table.rows.len(), 0, "no invented row in {}", table.name);
     }
 
-    Database::open(&old)?;
+    Database::open(&old, &key())?;
 
-    let conn = Connection::open(&old)?;
-    let new = Connection::open(&new)?;
+    let conn = connect(&old)?;
+    let new = connect(&new)?;
     assert_eq!(user_version(&conn)?, user_version(&new)?);
     assert_eq!(schema(&conn)?, schema(&new)?);
     for table in before {
@@ -202,8 +205,8 @@ fn no_released_script_has_been_edited() -> TestResult {
 fn every_released_schema_has_a_fixture() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("elepe.db");
-    Database::open(&path)?;
-    let newest = user_version(&Connection::open(&path)?)?;
+    Database::open(&path, &key())?;
+    let newest = user_version(&connect(&path)?)?;
     // Schema 3 is required by name, also while it is the newest one.
     assert!(fixture_path(3).is_file(), "schema-3.sql is missing");
     let fixtures: Vec<i64> = (FIRST_RELEASED..=newest)
