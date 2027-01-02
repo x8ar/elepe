@@ -7,6 +7,7 @@ use elepe_core::ports::{PortError, PortErrorKind};
 use rusqlite::Connection;
 use thiserror::Error;
 
+use crate::key::DatabaseKey;
 use crate::migrations;
 use crate::open::{self, OpenError, Patience};
 
@@ -72,13 +73,13 @@ impl std::fmt::Debug for Database {
 }
 
 impl Database {
-    /// Opens (creating if needed) the database file and applies pending
+    /// Opens (creating if needed) the database file with `key` and applies pending
     /// migrations, after a checked copy of an existing database. A failure says
     /// which case it is and changes no row.
-    pub fn open(path: &Path) -> Result<Self, OpenError> {
+    pub fn open(path: &Path, key: &DatabaseKey) -> Result<Self, OpenError> {
         // Write-ahead logging: readers never block the writer, and a crash
         // cannot corrupt the file.
-        open::open_with(path, &migrations::all(), Patience::SHIPPED)
+        open::open_with(path, key, &migrations::all(), Patience::SHIPPED)
     }
 
     /// A private in-memory database, for tests.

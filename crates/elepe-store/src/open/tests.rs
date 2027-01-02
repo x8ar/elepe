@@ -13,6 +13,7 @@ use rusqlite_migration::M;
 
 use super::*;
 use crate::backup::tests::only_copy;
+use crate::key::tests::key;
 use crate::{SqlitePlayLog, migrations};
 
 /// Stands for what an error may carry: a path and a statement.
@@ -141,13 +142,15 @@ fn a_file_another_program_holds_is_held() {
 #[test]
 fn every_case_has_its_own_word() {
     use OpenFailure::{
-        CopyFailed, Damaged, DiskFull, Held, Locked, Newer, NoPermission, Other, UpdateFailed,
+        CopyFailed, Damaged, DiskFull, Held, Locked, Newer, NoKey, NoPermission, Other,
+        UpdateFailed,
     };
     let cases = [
         Newer,
         Locked,
         Held,
         Damaged,
+        NoKey,
         NoPermission,
         DiskFull,
         CopyFailed,
@@ -212,12 +215,14 @@ const ROWS: &str = "INSERT INTO sync_cursors (name, value, updated_at)
     VALUES ('spotify:track:1', '2026-01-01T00:00:00.000Z', 'elepe');";
 
 fn open(path: &Path) -> Result<Database, OpenError> {
-    open_with(path, &migrations::all(), SHORT)
+    open_with(path, &key(), &migrations::all(), SHORT)
 }
 
 /// A second connection, as another program would have.
 pub(crate) fn connect(path: &Path) -> Connection {
-    Connection::open(path).unwrap()
+    let conn = Connection::open(path).unwrap();
+    key().unlock(&conn).unwrap();
+    conn
 }
 
 /// A connection that leaves the write log unfolded when it closes, as a
@@ -232,7 +237,7 @@ pub(crate) fn connect_unfolded(path: &Path) -> Connection {
 /// A current database with rows in it, and the number it says.
 fn database(dir: &Path) -> PathBuf {
     let path = dir.join("elepe.db");
-    drop(Database::open(&path).unwrap());
+    drop(Database::open(&path, &key()).unwrap());
     connect(&path).execute_batch(ROWS).unwrap();
     path
 }
@@ -298,6 +303,7 @@ pub(crate) fn contents(dir: &Path) -> rusqlite::Result<(i64, Vec<String>)> {
 /// The schema number and every row of one database file.
 pub(crate) fn read(file: &Path) -> rusqlite::Result<(i64, Vec<String>)> {
     let conn = Connection::open(file)?;
+    key().unlock(&conn)?;
     let number = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
     let tables: Vec<String> = conn
         .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")?
@@ -330,7 +336,7 @@ pub(crate) fn assert_fails_with(
 ) -> OpenError {
     let found = before(dir);
 
-    let error = open_with(&dir.join("elepe.db"), migrations, SHORT).unwrap_err();
+    let error = open_with(&dir.join("elepe.db"), &key(), migrations, SHORT).unwrap_err();
 
     assert_eq!(error.failure(), expected, "{}", error.kind());
     assert_eq!(before(dir), found);
@@ -494,7 +500,7 @@ fn a_lock_that_ends_in_time_opens() {
         drop(holder);
     });
 
-    let opened = open_with(&path, &migrations::all(), Patience::SHIPPED);
+    let opened = open_with(&path, &key(), &migrations::all(), Patience::SHIPPED);
 
     release.join().unwrap();
     opened.unwrap();
@@ -533,7 +539,7 @@ pub(crate) const FIRST: &str = "CREATE TABLE kept (number INTEGER);";
 pub(crate) fn older(dir: &Path) -> PathBuf {
     let path = dir.join("elepe.db");
     let first = Migrations::new(vec![M::up(FIRST)]);
-    drop(open_with(&path, &first, SHORT).unwrap());
+    drop(open_with(&path, &key(), &first, SHORT).unwrap());
     connect(&path)
         .execute_batch("INSERT INTO kept VALUES (7)")
         .unwrap();
@@ -545,7 +551,7 @@ fn a_full_disk_while_making_a_new_database_is_full_disk() {
     let dir = tempfile::tempdir().unwrap();
     let new = Migrations::new(vec![M::up(NO_ROOM)]);
 
-    let error = open_with(&dir.path().join("elepe.db"), &new, SHORT).unwrap_err();
+    let error = open_with(&dir.path().join("elepe.db"), &key(), &new, SHORT).unwrap_err();
 
     assert_eq!(error.failure(), OpenFailure::DiskFull);
     assert_eq!(error.kind(), "DiskFull");
@@ -560,7 +566,7 @@ fn a_schema_change_that_fails_is_update_failed_and_keeps_every_row() {
         let found = before(dir.path());
         let next = Migrations::new(vec![M::up(FIRST), M::up(bad)]);
 
-        let error = open_with(&path, &next, SHORT).unwrap_err();
+        let error = open_with(&path, &key(), &next, SHORT).unwrap_err();
 
         assert_eq!(
             error.failure(),
@@ -606,7 +612,8 @@ async fn a_damaged_page_that_the_start_does_not_read_fails_later() {
         let found: i64 = conn.query_row(sql, [], |row| row.get(0)).unwrap();
         usize::try_from(found).unwrap()
     };
-    let size = number("PRAGMA page_size");
+    // What `SQLCipher` uses; it gives the number as a text.
+    let size = 4096;
     let page = number("SELECT rootpage FROM sqlite_schema WHERE name = 'plays'");
     drop(conn);
     let mut bytes = fs::read(&path).unwrap();
@@ -785,7 +792,7 @@ mod windows {
                 drop(holder);
             });
 
-            let opened = open_with(&path, &migrations::all(), Patience::SHIPPED);
+            let opened = open_with(&path, &key(), &migrations::all(), Patience::SHIPPED);
 
             release.join().unwrap();
             assert!(opened.is_ok(), "{name}: {opened:?}");
@@ -805,7 +812,7 @@ mod windows {
             set_read_only(&dir.path().join(name), true);
             let started = Instant::now();
 
-            let error = open_with(&path, &migrations::all(), patient).unwrap_err();
+            let error = open_with(&path, &key(), &migrations::all(), patient).unwrap_err();
             let waited = started.elapsed();
             let after = before(dir.path());
             set_read_only(&dir.path().join(name), false);
@@ -839,5 +846,52 @@ mod windows {
             assert_eq!(error.failure(), OpenFailure::Newer, "{unfolded}");
             assert_eq!(after, found, "{unfolded}");
         }
+    }
+}
+
+/// What the database, its write log and a copy hold is nowhere in their bytes,
+/// nor is the line that starts every SQLite file.
+#[test]
+fn no_file_shows_what_it_holds() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = older(dir.path());
+    connect_unfolded(&path)
+        .execute_batch("CREATE TABLE planted (word TEXT); INSERT INTO planted VALUES ('planted');")
+        .unwrap();
+    let next = Migrations::new(vec![M::up(FIRST), M::up("NONSENSE;")]);
+    open_with(&path, &key(), &next, SHORT).unwrap_err();
+    let copy = fs::read_dir(dir.path().join("backups")).unwrap().next();
+
+    for file in [write_log(&path), copy.unwrap().unwrap().path(), path] {
+        let bytes = fs::read(&file).unwrap();
+        assert!(bytes.len() > 4096, "{file:?}");
+        for word in ["planted", "CREATE TABLE", "SQLite format 3"] {
+            let shown = bytes
+                .windows(word.len())
+                .any(|part| part == word.as_bytes());
+            assert!(!shown, "{word} in {file:?}");
+        }
+    }
+}
+
+/// SQLite gives the same answer for a broken file, one that another key made
+/// and one with no encryption. None of them is changed.
+#[test]
+fn a_file_that_the_key_does_not_open_is_damaged_and_keeps_its_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = database(dir.path());
+    let plain = dir.path().join("plain.db");
+    Connection::open(&plain)
+        .unwrap()
+        .execute_batch(FIRST)
+        .unwrap();
+
+    for (file, key) in [(path, DatabaseKey::new([1; 32])), (plain, key())] {
+        let bytes = fs::read(&file).unwrap();
+
+        let error = open_with(&file, &key, &migrations::all(), SHORT).unwrap_err();
+
+        assert_eq!(error.failure(), OpenFailure::Damaged);
+        assert_eq!(fs::read(&file).unwrap(), bytes);
     }
 }

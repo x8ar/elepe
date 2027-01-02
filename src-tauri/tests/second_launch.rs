@@ -12,6 +12,7 @@ use std::time::Duration;
 use elepe_core::model::{Album, Track};
 use elepe_core::testing::FakePlayback;
 use elepe_lib::commands::turntable::TurntableService;
+use elepe_lib::database_key::MemoryKeyStore;
 use elepe_lib::identity::Identity;
 use elepe_lib::instance::{Raise, bring_forward, second_launch};
 use elepe_lib::screen::{ScreenWatch, TopWindow};
@@ -75,7 +76,7 @@ fn planted() -> (Vec<String>, String) {
 #[test]
 fn a_second_launch_writes_one_fixed_line_and_leaves_the_turntable_alone() -> TestResult {
     let dir = tempfile::tempdir()?;
-    let storage = storage::open(dir.path()).map_err(OpenFailure::code)?;
+    let storage = storage::open(dir.path(), &MemoryKeyStore::with(7)).map_err(OpenFailure::code)?;
     let album = Album {
         id: "lp".into(),
         uri: "spotify:album:lp".into(),

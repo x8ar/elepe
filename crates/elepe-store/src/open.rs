@@ -1,6 +1,6 @@
 //! Opening the database file, and the name of what went wrong.
 //!
-//! A database that cannot be used is given one of nine names, so that the
+//! A database that cannot be used is given one of ten names, so that the
 //! listener is told what happened and the log says which it was. Neither ever
 //! holds the text of an error: it can hold the path of the file, or a
 //! statement.
@@ -16,6 +16,7 @@ use thiserror::Error;
 
 use crate::backup;
 use crate::db::Database;
+use crate::key::DatabaseKey;
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -29,8 +30,11 @@ pub enum OpenFailure {
     Locked,
     /// Another program has the file open and does not let us write to it.
     Held,
-    /// The file is not a database, or it is broken.
+    /// The file is not a database, it is broken, or another key made it: SQLite
+    /// does not tell them apart.
     Damaged,
+    /// Its key is not on this computer, or was not given.
+    NoKey,
     /// The system does not let us read or change it.
     NoPermission,
     /// There is no space left.
@@ -51,6 +55,7 @@ impl OpenFailure {
             Self::Locked => "Locked",
             Self::Held => "Held",
             Self::Damaged => "Damaged",
+            Self::NoKey => "NoKey",
             Self::NoPermission => "NoPermission",
             Self::DiskFull => "DiskFull",
             Self::CopyFailed => "CopyFailed",
@@ -83,6 +88,11 @@ impl OpenError {
     /// Why the folder of the database could not be made.
     pub fn from_folder(error: &io::Error) -> Self {
         Self::system(error, Stage::Open)
+    }
+
+    /// Why there is no key for the database. `kind` is letters only.
+    pub fn no_key(kind: &'static str) -> Self {
+        Self::found(OpenFailure::NoKey, kind)
     }
 
     /// A failure with the name of its cause.
@@ -208,15 +218,16 @@ impl Patience {
 /// [`backup::update`], and then opened from the start again.
 pub(crate) fn open_with(
     path: &Path,
+    key: &DatabaseKey,
     migrations: &Migrations<'_>,
     patience: Patience,
 ) -> Result<Database, OpenError> {
-    if let Some(database) = ordinary_open(path, migrations, patience)? {
+    if let Some(database) = ordinary_open(path, key, migrations, patience)? {
         return Ok(database);
     }
-    backup::update(path, migrations, patience)?;
+    backup::update(path, key, migrations, patience)?;
     // Still older: another program has put an old database back meanwhile.
-    ordinary_open(path, migrations, patience)?
+    ordinary_open(path, key, migrations, patience)?
         .ok_or_else(|| OpenError::found(OpenFailure::UpdateFailed, "Version"))
 }
 
@@ -224,6 +235,7 @@ pub(crate) fn open_with(
 /// older schema, left as it was found.
 fn ordinary_open(
     path: &Path,
+    key: &DatabaseKey,
     migrations: &Migrations<'_>,
     patience: Patience,
 ) -> Result<Option<Database>, OpenError> {
@@ -232,7 +244,7 @@ fn ordinary_open(
     }
     let deadline = Instant::now() + patience.total;
     let looked = look(path, Look::First, deadline, patience.step);
-    match open_sqlite(path, migrations, patience.total, looked) {
+    match open_sqlite(path, key, migrations, patience.total, looked) {
         // The first look was clean, or its answer would have come back.
         Err(error) if error.asks_for_a_second_look() => {
             look(path, Look::Again, deadline, patience.step)?;
@@ -245,6 +257,7 @@ fn ordinary_open(
 /// The part of the open that goes through SQLite, with what the look found.
 fn open_sqlite(
     path: &Path,
+    key: &DatabaseKey,
     migrations: &Migrations<'_>,
     busy_wait: Duration,
     looked: Result<(), OpenError>,
@@ -252,7 +265,7 @@ fn open_sqlite(
     let opened = |error: rusqlite::Error| OpenError::sqlite(&error, Stage::Open);
     // A bad look still lets SQLite read the number: a database of a newer
     // program is called newer, also when it can only be read.
-    let (mut conn, number) = match read_number(path, busy_wait) {
+    let (mut conn, number) = match read_number(path, key, busy_wait) {
         Ok(read) => read,
         Err(error) => return Err(looked.err().unwrap_or_else(|| opened(error))),
     };
@@ -294,16 +307,25 @@ fn open_sqlite(
 }
 
 /// Opens a connection that never folds the write log when it closes.
-pub(crate) fn connect(path: &Path, busy_wait: Duration) -> rusqlite::Result<Connection> {
+pub(crate) fn connect(
+    path: &Path,
+    key: &DatabaseKey,
+    busy_wait: Duration,
+) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
+    key.unlock(&conn)?;
     conn.busy_timeout(busy_wait)?;
     conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
     Ok(conn)
 }
 
 /// Connects and reads the schema number.
-fn read_number(path: &Path, busy_wait: Duration) -> rusqlite::Result<(Connection, i64)> {
-    let conn = connect(path, busy_wait)?;
+fn read_number(
+    path: &Path,
+    key: &DatabaseKey,
+    busy_wait: Duration,
+) -> rusqlite::Result<(Connection, i64)> {
+    let conn = connect(path, key, busy_wait)?;
     let number = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
     Ok((conn, number))
 }

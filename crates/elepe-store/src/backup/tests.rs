@@ -7,6 +7,7 @@ use rusqlite::{Connection, ErrorCode};
 use rusqlite_migration::M;
 
 use super::*;
+use crate::key::tests::key;
 use crate::migrations;
 use crate::open::tests::{
     SHORT, assert_fails_with, connect, connect_unfolded, contents, read, write_log,
@@ -45,7 +46,7 @@ fn version_2(dir: &Path) -> PathBuf {
 }
 
 fn update_to_shipped(path: &Path) {
-    drop(open_with(path, &migrations::all(), SHORT).unwrap());
+    drop(open_with(path, &key(), &migrations::all(), SHORT).unwrap());
 }
 
 /// The names in `backups`, in order.
@@ -109,6 +110,7 @@ fn the_schema_3_fixture_is_copied_before_an_invented_change_and_stays_held() {
         "CREATE TABLE added (number INTEGER);",
         move |_: &rusqlite::Transaction<'_>| {
             let other = Connection::open(folder.join("elepe.db"))?;
+            key().unlock(&other)?;
             other.busy_timeout(std::time::Duration::ZERO)?;
             let read = other.query_row("SELECT count(*) FROM albums", [], |row| {
                 row.get::<_, i64>(0)
@@ -127,7 +129,7 @@ fn the_schema_3_fixture_is_copied_before_an_invented_change_and_stays_held() {
         },
     ));
 
-    drop(open_with(&path, &Migrations::new(scripts), SHORT).unwrap());
+    drop(open_with(&path, &key(), &Migrations::new(scripts), SHORT).unwrap());
 
     assert_eq!(only_copy(dir.path(), 3), found);
     assert_eq!(contents(dir.path()).unwrap().0, 4);
@@ -142,11 +144,11 @@ fn a_current_and_a_new_database_make_no_copy() {
     update_to_shipped(&path);
     // The number is read again under the hold: another program may have
     // updated the database, to ours or past it.
-    update(&path, &migrations::all(), SHORT).unwrap();
+    update(&path, &key(), &migrations::all(), SHORT).unwrap();
     connect(&path)
         .execute_batch("PRAGMA user_version = 99")
         .unwrap();
-    update(&path, &migrations::all(), SHORT).unwrap();
+    update(&path, &key(), &migrations::all(), SHORT).unwrap();
 
     assert!(!dir.path().join("backups").exists());
 }
@@ -228,7 +230,7 @@ fn an_unfinished_copy_held_for_a_moment_is_retried() {
         drop(holder);
     });
 
-    let opened = open_with(&path, &migrations::all(), Patience::SHIPPED);
+    let opened = open_with(&path, &key(), &migrations::all(), Patience::SHIPPED);
 
     release.join().unwrap();
     assert!(opened.is_ok(), "{opened:?}");
@@ -269,7 +271,8 @@ fn ruin_a_page(path: &Path) {
         let found: i64 = conn.query_row(sql, [], |row| row.get(0)).unwrap();
         usize::try_from(found).unwrap()
     };
-    let size = number("PRAGMA page_size");
+    // What `SQLCipher` uses; it gives the number as a text.
+    let size = 4096;
     let page = number("SELECT rootpage FROM sqlite_schema WHERE name = 'plays'");
     drop(conn);
     let mut bytes = fs::read(path).unwrap();
@@ -321,10 +324,10 @@ fn another_program_that_reads_stops_the_hold() {
 fn only_a_whole_copy_with_the_same_number_passes_the_check() {
     let dir = tempfile::tempdir().unwrap();
     let path = version_2(dir.path());
-    check_copy(path.clone(), 2, SHORT).unwrap();
+    check_copy(path.clone(), &key(), 2, SHORT).unwrap();
 
     let refused = |number| {
-        let error = check_copy(path.clone(), number, SHORT).unwrap_err();
+        let error = check_copy(path.clone(), &key(), number, SHORT).unwrap_err();
         assert_eq!(error.failure(), OpenFailure::CopyFailed, "{}", error.kind());
     };
     refused(3);
@@ -342,7 +345,7 @@ fn only_a_whole_copy_with_the_same_number_passes_the_check() {
 fn fail_an_update(path: &Path) {
     let mut scripts = migrations::scripts();
     scripts.push(M::up("NONSENSE;"));
-    let error = open_with(path, &Migrations::new(scripts), SHORT).unwrap_err();
+    let error = open_with(path, &key(), &Migrations::new(scripts), SHORT).unwrap_err();
     assert_eq!(
         error.failure(),
         OpenFailure::UpdateFailed,
@@ -399,7 +402,7 @@ fn a_copy_with_other_bytes_is_kept_and_a_new_one_is_made() {
 
 #[test]
 fn only_a_finished_copy_of_the_same_schema_is_reused() {
-    // Equal bytes under a name that is not a finished copy of schema 2.
+    // The same rows under a name that is not a finished copy of schema 2.
     for name in [
         "elepe-schema-20-20260101T000000Z.db",
         "elepe-schema-2-20260101T000000Z.db.old",
@@ -436,24 +439,6 @@ fn the_name_of_a_finished_copy_is_matched_as_a_whole() {
     ] {
         assert!(!is_finished_copy(name, 3), "{name}");
     }
-}
-
-#[test]
-fn two_files_are_the_same_only_to_their_last_byte() {
-    let dir = tempfile::tempdir().unwrap();
-    let (one, other) = (dir.path().join("one"), dir.path().join("other"));
-    // Longer than one block of the comparison.
-    let mut bytes = vec![7_u8; 200_000];
-    fs::write(&one, &bytes).unwrap();
-    fs::write(&other, &bytes).unwrap();
-    assert!(same_bytes(&one, &other).unwrap());
-
-    bytes[199_999] = 8;
-    fs::write(&other, &bytes).unwrap();
-    assert!(!same_bytes(&one, &other).unwrap());
-
-    fs::write(&other, &bytes[..100_000]).unwrap();
-    assert!(!same_bytes(&one, &other).unwrap());
 }
 
 /// A folder under the name of a copy, and on Windows a copy that another
@@ -540,7 +525,7 @@ fn a_child_process_that_aborts() {
         .unwrap();
     }
     let path = PathBuf::from(dir).join("elepe.db");
-    drop(open_with(&path, &Migrations::new(scripts), SHORT));
+    drop(open_with(&path, &key(), &Migrations::new(scripts), SHORT));
 }
 
 #[test]
@@ -616,13 +601,13 @@ fn timing_of_the_check_the_copy_and_the_update() {
         grow(&path, megabytes * 1_000_000);
         let size = fs::metadata(&path).unwrap().len();
 
-        let conn = hold(&path, SHORT).unwrap();
+        let conn = hold(&path, &key(), SHORT).unwrap();
         let started = Instant::now();
         assert!(whole(&conn).unwrap());
         let check = started.elapsed();
         // With the check of the copy, the save to disk and the name.
         let started = Instant::now();
-        copy(&conn, &path, 2, SHORT).unwrap();
+        copy(&conn, &path, &key(), 2, SHORT).unwrap();
         let copied = started.elapsed();
         drop(conn);
 

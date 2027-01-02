@@ -14,6 +14,7 @@ use elepe_core::testing::FakePlayback;
 use elepe_core::turntable::Command;
 use elepe_core::update::Phase;
 use elepe_lib::commands::turntable::TurntableService;
+use elepe_lib::database_key::MemoryKeyStore;
 use elepe_lib::identity::Identity;
 use elepe_lib::runtime::RecorderSink;
 use elepe_lib::update::service::UpdateService;
@@ -42,7 +43,8 @@ fn settings(identity: Identity) -> TestResult<Context<MockRuntime>> {
 /// The app after the turntable is wired and before the updates are.
 fn listening(context: Context<MockRuntime>) -> TestResult<(App<MockRuntime>, TempDir)> {
     let dir = tempfile::tempdir()?;
-    let storage = storage::open(dir.path()).map_err(|_| "the database")?;
+    let storage =
+        storage::open(dir.path(), &MemoryKeyStore::with(7)).map_err(|_| "the database")?;
     let app = mock_builder().build(context)?;
     manage_listening(app.handle(), Arc::new(FakePlayback::new()), storage);
     Ok((app, dir))

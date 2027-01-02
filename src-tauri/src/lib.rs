@@ -68,6 +68,7 @@ pub mod auth_backend;
 pub mod browser;
 pub mod client_id;
 pub mod commands;
+pub mod database_key;
 pub mod identity;
 pub mod instance;
 mod json_file;
@@ -330,7 +331,7 @@ pub fn run() {
                 .unwrap_or_else(|failure| start::fail(failure, &identifier));
             // A database that cannot be used ends the start here, with the
             // window still hidden and Spotify not set up.
-            let storage = storage::open(&data_dir).unwrap_or_else(|failure| {
+            let storage = storage::open(&data_dir, &identity.keys()).unwrap_or_else(|failure| {
                 start::fail(StartFailure::Database(failure), &identifier)
             });
             // After the database too, so that a start that fails there has not

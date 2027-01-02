@@ -1,11 +1,13 @@
 //! Album listens, their sides and the log of albums heard in full.
 
+mod common;
+
+use common::{connect, key};
 use elepe_core::model::UtcMillis;
 use elepe_core::ports::{
     AlbumListenStatus, HeardAlbum, ListenId, ListenLog, PortErrorKind, SideListen,
 };
 use elepe_store::{Database, SqliteListenLog};
-use rusqlite::Connection;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -50,7 +52,7 @@ async fn each_listen_gets_its_own_id() -> TestResult {
 async fn sides_are_stored_under_the_one_listen_they_belong_to() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("elepe.db");
-    let log = SqliteListenLog::new(Database::open(&path)?);
+    let log = SqliteListenLog::new(Database::open(&path, &key())?);
     let first = log.start_album("a", UtcMillis(1_000)).await?;
     let other = log.start_album("b", UtcMillis(1_000)).await?;
 
@@ -58,7 +60,7 @@ async fn sides_are_stored_under_the_one_listen_they_belong_to() -> TestResult {
     log.record_side(first, side('B', false, true)).await?;
     log.record_side(other, side('A', true, false)).await?;
 
-    let conn = Connection::open(&path)?;
+    let conn = connect(&path)?;
     let rows: Vec<(i64, String, String, String, bool, bool)> = conn
         .prepare(
             "SELECT album_listen_id, side_label, started_at, ended_at, completed, skipped
@@ -153,10 +155,10 @@ async fn an_album_heard_twice_appears_twice() -> TestResult {
 async fn an_abandoned_listen_keeps_no_completion_time() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("elepe.db");
-    let log = SqliteListenLog::new(Database::open(&path)?);
+    let log = SqliteListenLog::new(Database::open(&path, &key())?);
     let id = finished(&log, "a", AlbumListenStatus::Abandoned, 5_000).await?;
 
-    let conn = Connection::open(&path)?;
+    let conn = connect(&path)?;
     let (status, completed_at): (String, Option<String>) = conn.query_row(
         "SELECT status, completed_at FROM album_listens WHERE id = ?1",
         [id.0],
@@ -187,8 +189,8 @@ async fn a_listen_that_does_not_exist_is_not_found() -> TestResult {
 async fn a_write_that_fails_part_way_leaves_nothing_and_can_be_made_again() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("elepe.db");
-    let log = SqliteListenLog::new(Database::open(&path)?);
-    let conn = Connection::open(&path)?;
+    let log = SqliteListenLog::new(Database::open(&path, &key())?);
+    let conn = connect(&path)?;
     let count = |sql: &str| conn.query_row(sql, [], |row| row.get::<_, i64>(0));
     // Each trigger fails its statement once the row is in place.
     conn.execute_batch(
@@ -225,11 +227,11 @@ async fn a_write_that_fails_part_way_leaves_nothing_and_can_be_made_again() -> T
 async fn the_log_of_albums_heard_in_full_survives_a_restart() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("elepe.db");
-    let before = SqliteListenLog::new(Database::open(&path)?);
+    let before = SqliteListenLog::new(Database::open(&path, &key())?);
     finished(&before, "a", AlbumListenStatus::Complete, 1_700_000_000_123).await?;
     drop(before);
 
-    let after = SqliteListenLog::new(Database::open(&path)?);
+    let after = SqliteListenLog::new(Database::open(&path, &key())?);
 
     assert_eq!(
         after.heard_in_full(10).await?,

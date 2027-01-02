@@ -17,6 +17,7 @@ use elepe_core::model::{Album, Track, UtcMillis};
 use elepe_core::ports::{AlbumListenStatus, PlayRecord, PlaySource};
 use elepe_core::testing::{FakePlayback, PlaybackCall};
 use elepe_lib::commands::{history, turntable, volume};
+use elepe_lib::database_key::MemoryKeyStore;
 use elepe_lib::manage_listening;
 use elepe_lib::storage;
 use elepe_store::OpenFailure;
@@ -35,7 +36,7 @@ const T0: i64 = 1_700_000_000_000;
 
 /// The storage of `dir`, or the word of the case that stopped it.
 fn opened(dir: &Path) -> TestResult<storage::Storage> {
-    Ok(storage::open(dir).map_err(OpenFailure::code)?)
+    Ok(storage::open(dir, &MemoryKeyStore::with(7)).map_err(OpenFailure::code)?)
 }
 
 /// The database of an earlier run: one play and one album heard in full.

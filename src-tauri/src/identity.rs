@@ -10,6 +10,8 @@ use std::path::PathBuf;
 use elepe_spotify::auth::Login;
 use tauri::{AppHandle, Context, Manager, Runtime};
 
+use crate::database_key::KeyringKeyStore;
+
 /// Who this copy of Elepé is on the machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Identity {
@@ -43,6 +45,11 @@ impl Identity {
             Self::Release => Login::Listener,
             Self::Development => Login::Development,
         }
+    }
+
+    /// Where this copy keeps the key of its database.
+    pub const fn keys(self) -> KeyringKeyStore {
+        KeyringKeyStore::beside(self.login())
     }
 
     /// Puts this identity in force. Call it before the app is built.

@@ -33,6 +33,7 @@ fn every_box_one_after_another() {
         StartFailure::Database(OpenFailure::Locked),
         StartFailure::Database(OpenFailure::Held),
         StartFailure::Database(OpenFailure::Damaged),
+        StartFailure::Database(OpenFailure::NoKey),
         StartFailure::Database(OpenFailure::NoPermission),
         StartFailure::Database(OpenFailure::DiskFull),
         StartFailure::Database(OpenFailure::CopyFailed),

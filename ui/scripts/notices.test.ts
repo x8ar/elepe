@@ -10,6 +10,7 @@ import {
   NPM_PACKAGES,
   checkTauriCli,
   checkWebview2,
+  databaseNotices,
   crateNotices,
   installerNotices,
   renderNotices,
@@ -47,7 +48,7 @@ function notice(name: string, text: string) {
 }
 
 function render(crates: ReturnType<typeof notice>[]) {
-  return renderNotices({ crates, std: [], webview2: [], ui: [], installer: [] });
+  return renderNotices({ crates, database: [], std: [], webview2: [], ui: [], installer: [] });
 }
 
 function times(text: string, part: string) {
@@ -193,11 +194,12 @@ describe("the whole file", () => {
     expect(first).not.toMatch(/\d{4}-\d{2}-\d{2}/);
   });
 
-  it("has a heading for each of the five parts", () => {
+  it("has a heading for each of the six parts", () => {
     const out = render([]);
 
     for (const heading of [
       "Rust crates",
+      "Database encryption",
       "Rust standard library",
       "WebView2 loader",
       "UI packages and fonts",
@@ -212,6 +214,7 @@ describe("the list of the standard library", () => {
   const sentence = (...names: string[]) =>
     renderNotices({
       crates: [],
+      database: [],
       std: names.map((name) => notice(name, "words")),
       webview2: [],
       ui: [],
@@ -357,6 +360,27 @@ describe("the UI packages and fonts", () => {
   });
 });
 
+describe("the encryption of the database", () => {
+  const texts = { sqlcipher: "the words of SQLCipher", openssl: "the words of OpenSSL" };
+  const locked = repo("Cargo.lock").replaceAll("\r\n", "\n");
+
+  it("names both with their versions and texts, for the crates of the lockfile", () => {
+    const [sqlcipher, openssl] = databaseNotices(locked, texts);
+
+    expect(sqlcipher).toMatchObject({ name: "SQLCipher", version: "4.14.0", text: texts.sqlcipher });
+    expect(openssl).toMatchObject({ name: "OpenSSL", version: "4.1.1", text: texts.openssl });
+  });
+
+  it("stops at any other version of a crate that carries one, and at none", () => {
+    for (const name of ["libsqlite3-sys", "openssl-src"]) {
+      const line = `name = "${name}"\nversion = "`;
+      expect(locked).toContain(line);
+      expect(() => databaseNotices(locked.replace(line, `${line}9`), texts)).toThrow(name);
+      expect(() => databaseNotices(locked.replace(line, `name = "x"\nversion = "`), texts)).toThrow(name);
+    }
+  });
+});
+
 describe("the WebView2 loader", () => {
   const crates = (version: string) => about([], [["webview2-com-sys", version]]);
 
@@ -406,9 +430,10 @@ describe("the installer and the uninstaller", () => {
 describe("the committed file", () => {
   const file = repo("THIRD-PARTY-NOTICES.txt");
 
-  it("has all five parts", () => {
+  it("has all six parts", () => {
     for (const heading of [
       "Rust crates",
+      "Database encryption",
       "Rust standard library",
       "WebView2 loader",
       "UI packages and fonts",
@@ -424,6 +449,8 @@ describe("the committed file", () => {
     const entries = file.split("\n").filter((line) => / \([^()]+\) https:\/\/\S+$/.test(line));
     const names = [
       "serde",
+      "SQLCipher",
+      "OpenSSL",
       "Rust standard library",
       "Microsoft.Web.WebView2",
       "GNU Unifont",

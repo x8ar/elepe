@@ -159,6 +159,10 @@ jobs:
     if: github.event_name != 'pull_request' || needs.changes.outputs.shell == 'true'
     runs-on: windows-2025
     timeout-minutes: 45
+    # OpenSSL is built from source and needs a full Perl. Git's, which comes first
+    # in bash, lacks modules for it.
+    env:
+      OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
     steps:
       - uses: actions/checkout@v4
       - name: Rust, as rust-toolchain.toml says
@@ -215,6 +219,10 @@ jobs:
     if: github.event_name != 'pull_request' || needs.changes.outputs.packaging == 'true'
     runs-on: windows-2025
     timeout-minutes: 45
+    # OpenSSL is built from source and needs a full Perl. Git's, which comes first
+    # in bash, lacks modules for it.
+    env:
+      OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
     steps:
       - uses: actions/checkout@v4
       - name: Rust, as rust-toolchain.toml says
