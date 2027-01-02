@@ -1,14 +1,13 @@
 # Encryption of the shelf and history (before 1.1.0)
 
 Objective: `elepe.db` and its copies are encrypted on disk, as Annex II of Spotify's Developer Terms asks ("where stored, at rest"), before the first installer gives files without encryption to anybody.
-Status: DESIGN, waiting for the maintainer. No code is written.
 Branches: one after another into `main`, under 800 authored lines each.
 Tests: `cargo test --workspace --all-features --locked` and the gates of `docs/development.md`. Test first.
 Risk: items 1 (stored data), 2 (secrets) and 5 (dependencies, CI, uninstaller). An independent verifier goes over it.
 
 ## What was found (2027-01-01)
 
-- 1.1.0 reads only `%LOCALAPPDATA%\x8ar.elepe`. It never reads the folder of 1.0.0, so no listener has an old file that 1.1.0 must convert. The exceptions are the maintainer's two copies, and anybody who built `main`.
+- 1.1.0 reads only `%LOCALAPPDATA%\x8ar.elepe`, never the folder of 1.0.0. **The conclusion drawn from that was wrong:** the changelog of 1.1.0 tells who comes from 1.0.0 to copy their `elepe.db` there by hand, so listeners can have a file without encryption. See "Open".
 - The pinned `rusqlite` 0.40.2 offers SQLCipher 4.14.0 behind a feature, with OpenSSL built from source. On Windows it has no other source of cryptography.
 - That SQLCipher carries SQLite 3.51.3. Today's build has 3.53.2, so SQLite goes back two minor versions.
 - `VACUUM INTO` gives the copy the key of its source (read in the source of SQLCipher, not run yet).
@@ -41,18 +40,25 @@ The price: without the key, the history is lost. A new Windows installation, or 
 ## Tasks
 
 - [ ] **T0** USER: approve this design, and Strawberry Perl on the maintainer's computer. OpenSSL needs a full Perl to build, and the one of Git lacks modules for it.
-- [ ] **T1** A trial outside the repository, before any change: it builds here; a database, its write log and a `VACUUM INTO` copy show no known text and open only with the key; the time of a clean build and the size of the program, before and after. If one fails, stop and come back to the design.
-- [ ] **T2** (S1, S5) The store takes a key, and its tests with it. SQLCipher and OpenSSL enter the third-party notices, and CI builds on both systems.
-- [ ] **T3** (S2, S3, S4, S6) The key in the credential store, the start box, the uninstaller.
-- [ ] **T4** (S7) The tool that converts, tried on invented data.
+- [x] **T1** A trial outside the repository, before any change: it builds here; a database, its write log and a `VACUUM INTO` copy show no known text and open only with the key; the time of a clean build and the size of the program, before and after. If one fails, stop and come back to the design.
+- [x] **T2** (S1, S5) The store takes a key, and its tests with it. SQLCipher and OpenSSL enter the third-party notices, and CI builds on both systems.
+- [x] **T3** (S2, S3, S4, S6) The key in the credential store, the start box, the uninstaller.
+- [x] **T4** (S7) The tool that converts, tried on invented data.
 - [ ] **T5** An independent verifier over T2 to T4.
-- [ ] **T6** (S8) The texts.
+- [x] **T6** (S8) The texts.
 - [ ] **T7** USER: convert both copies and look at them on the real Elepé.
 
-## Open, apart from this
+## Open
+
+- **Who comes from 1.0.0** and follows the changelog gets "Elepé could not start", because their file has no encryption and there is no key. S7 rests on the wrong conclusion above. Either the app converts such a file on its start, with the code of T4, or the changelog says that the history of 1.0.0 stays behind. To be decided before this is merged.
+- The words of the start box for S4 wait for approval.
 
 - The history has no time limit, and section IV.3.1 says "You may not store Spotify Content indefinitely". Encryption does not change that.
 
 ## Log
 
 - 2027-01-01, maintainer: approved bringing this design, before 1.1.0 and with no code.
+- 2027-01-01, maintainer: approved the design and Strawberry Perl. The installer of Perl waits for the permission of Windows, which only they can give, so the builds here used the portable edition of the same version, in a temporary folder.
+- T1: it builds on Windows with MSVC. No known text in the database, its write log or a `VACUUM INTO` copy, all three open only with the key, and two copies of the same rows differ. A clean release build went from 28 s to 10 min 52 s, and the program from 1.9 to 4.9 MB, in a trial with nothing but SQLite. Later builds do not repeat it.
+- T2 to T4, found by the tests: SQLCipher answers `PRAGMA page_size` with a text, and SQLite makes an attached file only if the connection may make one. The tests of the deletion look for words in the bytes, so they use a database with no encryption, or they would pass whatever was left.
+- Not run here: the uninstaller's check, which only a CI runner may do, and the builds on Ubuntu.
