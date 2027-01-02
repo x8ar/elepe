@@ -20,6 +20,9 @@
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} $DeleteAppDataCheckboxState = 1
   ${AndIf} $UpdateMode <> 1
+    ; The key of the database, which opens nothing now. Without a word if it
+    ; stays.
+    System::Call 'advapi32::CredDeleteW(w "database-key.elepe", i 1, i 0)'
     ; The released app's entry, a generic credential (1).
     System::Call 'advapi32::CredDeleteW(w "spotify-refresh-token.elepe", i 1, i 0) i .r0 ?e'
     Pop $1

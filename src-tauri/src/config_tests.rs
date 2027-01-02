@@ -527,18 +527,25 @@ fn the_installer_settings_are_exactly_ours() {
     );
 }
 
-/// The name is the one the app's own login is stored under, so the two cannot
-/// drift apart. The development login belongs to the developer.
+/// The names are the ones the app's own login and key are stored under, so they
+/// cannot drift apart. The development login belongs to the developer.
 #[test]
-fn the_hook_deletes_the_released_login_and_no_other() {
+fn the_hook_deletes_the_released_login_and_key_and_no_other() {
+    use crate::database_key::KEY_ACCOUNT;
     use elepe_spotify::auth::{DEVELOPMENT_KEYRING_SERVICE, KEYRING_ACCOUNT, KEYRING_SERVICE};
     let hooks = repo_text(HOOKS);
     let call = format!(
         "System::Call 'advapi32::CredDeleteW(w \"{KEYRING_ACCOUNT}.{KEYRING_SERVICE}\", i 1, i 0) i .r0 ?e'"
     );
 
-    assert_eq!(hooks.matches("CredDeleteW").count(), 1);
-    assert!(hooks.lines().any(|line| line.trim() == call), "{call}");
+    let key = format!(
+        "System::Call 'advapi32::CredDeleteW(w \"{KEY_ACCOUNT}.{KEYRING_SERVICE}\", i 1, i 0)'"
+    );
+
+    assert_eq!(hooks.matches("CredDeleteW").count(), 2);
+    for call in [call, key] {
+        assert!(hooks.lines().any(|line| line.trim() == call), "{call}");
+    }
     assert!(!hooks.contains(DEVELOPMENT_KEYRING_SERVICE));
 }
 
