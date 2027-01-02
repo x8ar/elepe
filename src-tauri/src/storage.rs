@@ -68,21 +68,8 @@ pub(crate) fn io_code(error: &io::Error) -> String {
 fn open_database(dir: &Path, keys: &dyn KeyStore) -> Result<Database, OpenError> {
     std::fs::create_dir_all(dir).map_err(|error| OpenError::from_folder(&error))?;
     let file = dir.join(DATABASE_FILE);
-    let exists = [DATABASE_FILE.to_owned(), format!("{DATABASE_FILE}-wal")]
-        .iter()
-        .any(|name| holds_something(&dir.join(name)))
-        // The copies need the key as much as the database does.
-        || std::fs::read_dir(dir.join("backups")).is_ok_and(|mut copies| copies.next().is_some());
+    let exists = Database::needs_key(&file)?;
     Database::open(&file, &database_key::find_or_make(keys, exists)?)
-}
-
-/// Whether there is a file with something in it. One that cannot be looked at
-/// counts, and a folder, which the open refuses by itself, does not.
-fn holds_something(file: &Path) -> bool {
-    match std::fs::metadata(file) {
-        Ok(found) => found.is_file() && found.len() > 0,
-        Err(error) => error.kind() != io::ErrorKind::NotFound,
-    }
 }
 
 #[cfg(test)]
@@ -283,11 +270,39 @@ mod tests {
         assert_eq!(failure, Some(OpenFailure::Damaged));
     }
 
+    /// What who comes from 1.0.0 brings by hand: no key was ever made for it.
+    #[tokio::test]
+    async fn a_database_with_no_encryption_gets_a_key_and_keeps_its_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(DATABASE_FILE);
+        rusqlite::Connection::open(&file)
+            .unwrap()
+            .execute_batch(include_str!(
+                "../../crates/elepe-store/tests/fixtures/schema-3.sql"
+            ))
+            .unwrap();
+        let first = MemoryKeyStore::default();
+
+        for _ in 0..2 {
+            let opened = open(dir.path(), &first).ok().unwrap();
+            assert_ne!(opened.plays.recent(10).await.unwrap().len(), 0);
+        }
+
+        assert!(first.load().unwrap().is_some());
+        assert!(Database::needs_key(&file).unwrap());
+    }
+
     #[test]
     fn copies_with_no_database_get_no_other_key_either() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir(dir.path().join("backups")).unwrap();
-        std::fs::write(dir.path().join("backups").join("a copy"), "x").unwrap();
+        std::fs::write(
+            dir.path()
+                .join("backups")
+                .join("elepe-schema-3-20270110T101500Z.db"),
+            "x",
+        )
+        .unwrap();
         let empty = MemoryKeyStore::default();
 
         let failure = open(dir.path(), &empty).err();

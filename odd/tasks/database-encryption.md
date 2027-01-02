@@ -7,7 +7,7 @@ Risk: items 1 (stored data), 2 (secrets) and 5 (dependencies, CI, uninstaller). 
 
 ## What was found (2027-01-01)
 
-- 1.1.0 reads only `%LOCALAPPDATA%\x8ar.elepe`, never the folder of 1.0.0. **The conclusion drawn from that was wrong:** the changelog of 1.1.0 tells who comes from 1.0.0 to copy their `elepe.db` there by hand, so listeners can have a file without encryption. See "Open".
+- 1.1.0 reads only `%LOCALAPPDATA%\x8ar.elepe`, never the folder of 1.0.0. **The conclusion drawn from that was wrong:** the changelog of 1.1.0 tells who comes from 1.0.0 to copy their `elepe.db` there by hand, so listeners can have a file without encryption. S7 was changed for it.
 - The pinned `rusqlite` 0.40.2 offers SQLCipher 4.14.0 behind a feature, with OpenSSL built from source. On Windows it has no other source of cryptography.
 - That SQLCipher carries SQLite 3.51.3. Today's build has 3.53.2, so SQLite goes back two minor versions.
 - `VACUUM INTO` gives the copy the key of its source (read in the source of SQLCipher, not run yet).
@@ -22,7 +22,7 @@ Risk: items 1 (stored data), 2 (secrets) and 5 (dependencies, CI, uninstaller). 
 - **S4. A key that is missing.** With a database and no key, or with a credential store that does not answer, Elepé does not start, changes no file and makes no new key. The start box has its own words for it, and the log its own code. Its text needs the maintainer's approval.
 - **S5. Copies.** A copy opens with the same key, so going back by hand still works. An update that fails on every start still keeps one copy: the comparison is of the contents and no longer of the bytes.
 - **S6. Deleting.** "Delete everything" leaves the key, which then opens an empty database. "Log out" never touches it. Uninstalling with the box ticked deletes the key too; without it, both the file and the key stay.
-- **S7. Files without encryption.** The app does not convert them. A tool in the repository, which is not shipped, converts the maintainer's: it writes a new file, checks it against the old one, table by table and with its schema number, and only then changes the names. The old file stays until the maintainer deletes it.
+- **S7. Files without encryption.** (Changed on 2027-01-01.) The changelog tells who comes from 1.0.0 to copy their `elepe.db` by hand. The first start that finds a file without encryption encrypts it: the new file is read back and held against the old one, row by row, and takes its place in one rename. At every moment the file under that name is whole, so a cut at any step loses nothing. No readable file is left there. The old folder of 1.0.0 is never touched.
 - **S8. Texts.** `docs/privacy.md` says that the files are encrypted, where the key is, and what that does not protect from. `docs/development.md` says how to open a database by hand, what the build needs, and that the files are of no use without the key.
 
 ## What it protects, and what it does not
@@ -35,7 +35,7 @@ The price: without the key, the history is lost. A new Windows installation, or 
 
 - **Encrypting columns in our code:** SQLite keeps the indexes, the sizes and the structure in sight, every query changes, and the cryptography would be ours to get right.
 - **Leaving it to BitLocker or Windows:** Elepé can neither turn it on nor know that it stays on.
-- **A converter inside the app:** code for stored data that would ship forever, for files that no listener has.
+- **Keeping the old file beside the new one:** it would leave readable what the terms ask to encrypt, and "Delete everything" would have to know it.
 
 ## Tasks
 
@@ -43,14 +43,13 @@ The price: without the key, the history is lost. A new Windows installation, or 
 - [x] **T1** A trial outside the repository, before any change: it builds here; a database, its write log and a `VACUUM INTO` copy show no known text and open only with the key; the time of a clean build and the size of the program, before and after. If one fails, stop and come back to the design.
 - [x] **T2** (S1, S5) The store takes a key, and its tests with it. SQLCipher and OpenSSL enter the third-party notices, and CI builds on both systems.
 - [x] **T3** (S2, S3, S4, S6) The key in the credential store, the start box, the uninstaller.
-- [x] **T4** (S7) The tool that converts, tried on invented data.
+- [x] **T4** (S7) The conversion, tried on invented data. First a tool, now in the app's own start.
 - [x] **T5** An independent verifier over T2 to T4.
 - [x] **T6** (S8) The texts.
-- [ ] **T7** USER: convert both copies and look at them on the real Elepé.
+- [ ] **T7** USER: open both copies on the real Elepé, which converts them, with a copy of their folders made before.
 
 ## Open
 
-- **Who comes from 1.0.0** and follows the changelog gets "Elepé could not start", because their file has no encryption and there is no key. S7 rests on the wrong conclusion above. Either the app converts such a file on its start, with the code of T4, or the changelog says that the history of 1.0.0 stays behind. To be decided before this is merged.
 - The words of the start box for S4 wait for approval.
 
 - The history has no time limit, and section IV.3.1 says "You may not store Spotify Content indefinitely". Encryption does not change that.
@@ -65,3 +64,5 @@ The price: without the key, the history is lost. A new Windows installation, or 
 - T5, verifier, by reading: no blocker. Fixed from its advisories: the tool asked for a key before it knew that the file was plain, copies with no database did not count as something the key must open, the uninstaller deleted the key also when a file had stayed, the way back from a rename that fails had no test, no deletion ran on an encrypted database, and two sentences of the docs were not exact. Accepted: a credential that roams between work computers. The tool is not safe against a power cut between its renames; the way back is written down. If the app is to convert files by itself, that has to be solved first.
 - The first commit has 884 authored lines, over the 800 of a pull request. It needs the maintainer's word, or a split.
 - After the fixes: 1825 Rust tests and clippy pass. The program of the uninstaller's check compiles and was not run.
+- 2027-01-01, maintainer: approved that the app converts an old file by itself. The tool was removed. Tests end the process after each of its four steps, and the next start finds every row.
+- T5, second round, over the conversion: no blocker. Fixed: a file held for a moment was taken for one with no key, a stranger's file in `backups` could stop every start, the uninstaller did not look at the write log, and the changelog did not say what to do with the files of a version already opened. Accepted: another SQLite program that writes to the old file in the instant before the rename.

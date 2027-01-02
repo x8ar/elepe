@@ -26,7 +26,6 @@
 
 mod backup;
 mod contents;
-#[cfg(feature = "convert")]
 mod convert;
 mod db;
 mod key;
@@ -39,8 +38,6 @@ mod quota_pauses;
 mod shelf_repo;
 mod time;
 
-#[cfg(feature = "convert")]
-pub use convert::{ConvertError, encrypt, is_plain};
 pub use db::{Database, StoreError};
 pub use key::DatabaseKey;
 pub use listen_log::SqliteListenLog;

@@ -874,24 +874,16 @@ fn no_file_shows_what_it_holds() {
     }
 }
 
-/// SQLite gives the same answer for a broken file, one that another key made
-/// and one with no encryption. None of them is changed.
+/// SQLite gives the same answer for a broken file and one that another key made.
 #[test]
-fn a_file_that_the_key_does_not_open_is_damaged_and_keeps_its_bytes() {
+fn a_file_of_another_key_is_damaged_and_keeps_its_bytes() {
     let dir = tempfile::tempdir().unwrap();
     let path = database(dir.path());
-    let plain = dir.path().join("plain.db");
-    Connection::open(&plain)
-        .unwrap()
-        .execute_batch(FIRST)
-        .unwrap();
+    let bytes = fs::read(&path).unwrap();
 
-    for (file, key) in [(path, DatabaseKey::new([1; 32])), (plain, key())] {
-        let bytes = fs::read(&file).unwrap();
+    let other = DatabaseKey::new([1; 32]);
+    let error = open_with(&path, &other, &migrations::all(), SHORT).unwrap_err();
 
-        let error = open_with(&file, &key, &migrations::all(), SHORT).unwrap_err();
-
-        assert_eq!(error.failure(), OpenFailure::Damaged);
-        assert_eq!(fs::read(&file).unwrap(), bytes);
-    }
+    assert_eq!(error.failure(), OpenFailure::Damaged);
+    assert_eq!(fs::read(&path).unwrap(), bytes);
 }

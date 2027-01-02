@@ -615,9 +615,10 @@ fn the_hook_keeps_the_key_while_a_database_or_a_copy_is_left() {
         .expect("no deletion of the key");
 
     assert_eq!(
-        lines[call - 2..call],
+        lines[call - 3..call],
         [
             r#"${IfNot} ${FileExists} "$LOCALAPPDATA\${BUNDLEID}\elepe.db""#,
+            r#"${AndIfNot} ${FileExists} "$LOCALAPPDATA\${BUNDLEID}\elepe.db-wal""#,
             r#"${AndIfNot} ${FileExists} "$LOCALAPPDATA\${BUNDLEID}\backups\*.*""#,
         ]
     );

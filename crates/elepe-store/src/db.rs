@@ -10,6 +10,7 @@ use thiserror::Error;
 use crate::key::DatabaseKey;
 use crate::migrations;
 use crate::open::{self, OpenError, Patience};
+use crate::{backup, convert};
 
 /// What can go wrong in the store. The text is not safe to log: a SQLite
 /// diagnostic can hold the path of the database file, and a row that is not
@@ -80,6 +81,18 @@ impl Database {
         // Write-ahead logging: readers never block the writer, and a crash
         // cannot corrupt the file.
         open::open_with(path, key, &migrations::all(), Patience::SHIPPED)
+    }
+
+    /// Whether something at `path` or among its copies can only be opened with
+    /// the key it was made with. A database with no encryption, as 1.0.0 left
+    /// it, takes any key: [`open`](Self::open) encrypts it.
+    pub fn needs_key(path: &Path) -> Result<bool, OpenError> {
+        if convert::is_plain(path, Patience::SHIPPED)? {
+            return Ok(false);
+        }
+        Ok(open::holds_something(path)
+            || open::holds_something(&open::beside(path, "-wal"))
+            || backup::any_encrypted(path))
     }
 
     /// A private in-memory database, for tests.

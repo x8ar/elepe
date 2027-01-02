@@ -15,6 +15,7 @@ use rusqlite_migration::Migrations;
 use thiserror::Error;
 
 use crate::backup;
+use crate::convert;
 use crate::db::Database;
 use crate::key::DatabaseKey;
 
@@ -214,6 +215,8 @@ impl Patience {
 /// succeeded, closing the connection does not fold the write log into the
 /// database, so no failed start folds or removes it.
 ///
+/// A database with no encryption gets it first, in [`convert::encrypt`].
+///
 /// An existing database with an older schema is copied and updated by
 /// [`backup::update`], and then opened from the start again.
 pub(crate) fn open_with(
@@ -222,6 +225,16 @@ pub(crate) fn open_with(
     migrations: &Migrations<'_>,
     patience: Patience,
 ) -> Result<Database, OpenError> {
+    if convert::is_plain(path, patience)? {
+        // Who holds the files, or refuses them, has a better name from here.
+        look(
+            path,
+            Look::First,
+            Instant::now() + patience.total,
+            patience.step,
+        )?;
+        convert::encrypt(path, key, patience)?;
+    }
     if let Some(database) = ordinary_open(path, key, migrations, patience)? {
         return Ok(database);
     }
@@ -388,8 +401,17 @@ fn after_a_clean_look(error: OpenError) -> OpenError {
     }
 }
 
+/// Whether there is a file with something in it. One that cannot be looked at
+/// counts, and a folder, which the open refuses by itself, does not.
+pub(crate) fn holds_something(file: &Path) -> bool {
+    match fs::metadata(file) {
+        Ok(found) => found.is_file() && found.len() > 0,
+        Err(error) => error.kind() != io::ErrorKind::NotFound,
+    }
+}
+
 /// The path of a working file that SQLite keeps beside the database.
-fn beside(path: &Path, suffix: &str) -> PathBuf {
+pub(crate) fn beside(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(suffix);
     name.into()

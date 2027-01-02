@@ -51,6 +51,7 @@ When a new version has to change how your shelf and history are saved, Elepé fi
 ### Your data
 
 - Before the setup, Elepé shows you its [terms of use](docs/terms-of-use.md) and its [privacy page](docs/privacy.md), and asks you to agree.
+- Your shelf and history are now encrypted on your computer. The key is in Windows Credential Manager, so the files open only there.
 - "Log out" now asks what to do with your shelf and history: keep them on this computer, or delete everything. It asks once more before it deletes.
 
 ### Uninstalling
@@ -86,11 +87,11 @@ When a new version has to change how your shelf and history are saved, Elepé fi
 Elepé now keeps your files in a new folder and does not bring the old ones by itself, so your history starts empty. To keep it, do this before you open the new version for the first time:
 
 1. Close Elepé.
-2. Copy `elepe.db` and `preferences.json` from `%APPDATA%\dev.elepe.app` to `%LOCALAPPDATA%\x8ar.elepe`. Create that folder if it is not there. If you see `elepe.db-wal` or `elepe.db-shm`, copy them too.
+2. Copy `elepe.db` and `preferences.json` from `%APPDATA%\dev.elepe.app` to `%LOCALAPPDATA%\x8ar.elepe`. Create that folder if it is not there. If you see `elepe.db-wal` or `elepe.db-shm`, copy them too. If you already opened the new version, first move every file whose name starts with `elepe.db` out of the new folder.
 
 Then, the first time you open the new version, give it your Client ID once: press **I have a Client ID**, paste the one you already use and press **Connect**. Elepé no longer reads `ELEPE_SPOTIFY_CLIENT_ID`. If your login still works, no browser opens.
 
-The old folder stays as it is. If you run Elepé from source, make your copy with `pnpm tauri build`: `pnpm tauri dev` now opens a separate copy for development, with its own files and login.
+Elepé encrypts the file you copied the first time it opens. The old folder stays as it is, with no encryption, so delete it once you have seen your history. If you run Elepé from source, make your copy with `pnpm tauri build`: `pnpm tauri dev` now opens a separate copy for development, with its own files and login.
 
 ## 1.0.0 (2026-12-21)
 

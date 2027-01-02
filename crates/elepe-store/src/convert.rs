@@ -1,153 +1,169 @@
-//! The conversion of a database that was made before the encryption.
+//! The encryption of a database that has none.
 //!
-//! It is for the files of who built Elepé before 1.1.0. No released version
-//! left one in a folder that Elepé reads, so the program does not hold this.
+//! 1.0.0 did not encrypt, and who comes from it brings its file by hand. The
+//! first start with such a file encrypts it, and nothing readable stays.
+//!
+//! At every moment the file under the name of the database is whole: the old
+//! one until the new one was read back from disk and held the same, and then
+//! the new one, in a single rename. A start that is cut short leaves the old
+//! one, and the next start does it again.
 
 use std::fs;
 use std::io::{self, Read};
-use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::path::Path;
 
 use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags};
-use thiserror::Error;
 
+use crate::backup::{remove, when_free, whole};
 use crate::contents;
 use crate::key::DatabaseKey;
+use crate::open::{OpenError, OpenFailure, Patience, Stage, beside};
 
 #[cfg(test)]
 mod tests;
 
 /// What the first bytes of a file with no encryption say.
 const PLAIN: &[u8; 16] = b"SQLite format 3\0";
+/// What the name of the new file ends with until it takes the place.
+const ENCRYPTED: &str = "-encrypted";
 
-/// Why a database was not converted. It is as it was.
-#[derive(Debug, Error)]
-pub enum ConvertError {
-    /// There is no such file, or it has encryption already.
-    #[error("the file is not a database without encryption")]
-    NotPlain,
-    /// It is damaged.
-    #[error("the database does not pass its check")]
-    Damaged,
-    /// The file that was made does not hold the same.
-    #[error("the new file does not hold the same as the old one")]
-    NotTheSame,
-    /// A name that the conversion needs is in use.
-    #[error("there is already a file {0}")]
-    Taken(PathBuf),
-    /// SQLite failed, also because Elepé is open.
-    #[error("database error: {0}")]
-    Sqlite(#[from] rusqlite::Error),
-    /// A file could not be read, saved or renamed.
-    #[error("file error: {0}")]
-    Io(#[from] io::Error),
+/// What is done so far, for the tests that end the process there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    /// The old file holds every row by itself.
+    Folded,
+    /// The new file is written.
+    Exported,
+    /// The new file is on disk and holds the same.
+    Checked,
+    /// The new file has the name of the database.
+    Replaced,
 }
 
-/// Whether there is a database with no encryption at `path`.
-pub fn is_plain(path: &Path) -> bool {
+/// Whether there is a database with no encryption at `path`. It waits for a
+/// program that holds the file, such as a scanner after it was copied.
+pub(crate) fn is_plain(path: &Path, patience: Patience) -> Result<bool, OpenError> {
+    // A folder is refused later, under its own name.
+    if path.is_dir() {
+        return Ok(false);
+    }
     let mut start = [0; 16];
-    let read = fs::File::open(path).and_then(|mut file| file.read_exact(&mut start));
-    read.is_ok() && start == *PLAIN
-}
-
-/// Puts a database encrypted with `key` in the place of the one at `path`. The
-/// old one, which no step writes to, stays beside it under the name it returns.
-///
-/// The new file takes the place only after it was read back from disk and held
-/// the same. Nobody may open the database meanwhile.
-pub fn encrypt(path: &Path, key: &DatabaseKey) -> Result<PathBuf, ConvertError> {
-    if !is_plain(path) {
-        return Err(ConvertError::NotPlain);
-    }
-    let (new, old) = (beside(path, "-encrypted"), beside(path, "-plain"));
-    for file in [&new, &old, &beside(&old, "-wal"), &beside(&old, "-shm")] {
-        if fs::symlink_metadata(file).is_ok() {
-            return Err(ConvertError::Taken(file.clone()));
-        }
-    }
-
-    if let Err(error) = write(path, &new, key) {
-        let _ = fs::remove_file(&new);
-        return Err(error);
-    }
-    replace(path, &new, &old)?;
-    Ok(old)
-}
-
-/// Writes the encrypted file and compares it with its source.
-fn write(path: &Path, new: &Path, key: &DatabaseKey) -> Result<(), ConvertError> {
-    // The attached file is made only if this connection may make one.
-    let source = Connection::open(path)?;
-    source.busy_timeout(Duration::from_secs(1))?;
-    // The rows that are only in the write log stay there.
-    source.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
-    source.pragma_update(Some("main"), "locking_mode", "EXCLUSIVE")?;
-    source.execute_batch("BEGIN EXCLUSIVE; COMMIT")?;
-    if !whole(&source)? {
-        return Err(ConvertError::Damaged);
-    }
-
-    let number: i64 = source.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    let name = new
-        .to_str()
-        .ok_or_else(|| rusqlite::Error::InvalidPath(new.to_owned()))?;
-    source.execute("ATTACH DATABASE ?1 AS new KEY ?2", [name, &key.raw()])?;
-    source.query_row("SELECT sqlcipher_export('new')", [], |_| Ok(()))?;
-    // The export leaves the schema number out.
-    source.pragma_update(Some("new"), "user_version", number)?;
-    source.execute_batch("DETACH DATABASE new")?;
-
-    fs::OpenOptions::new().write(true).open(new)?.sync_all()?;
-    let written = Connection::open_with_flags(new, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    key.unlock(&written)?;
-    if whole(&written)? && contents::same(&source, &written)? {
-        Ok(())
-    } else {
-        Err(ConvertError::NotTheSame)
+    let read = when_free(patience, || fs::File::open(path)?.read_exact(&mut start));
+    match read {
+        Ok(()) => Ok(start == *PLAIN),
+        Err(error) => match error.kind() {
+            io::ErrorKind::NotFound | io::ErrorKind::UnexpectedEof => Ok(false),
+            _ => Err(OpenError::system(&error, Stage::Open)),
+        },
     }
 }
 
-/// Gives the old files their new name and the new one theirs. What was renamed
-/// goes back when a later name fails.
-fn replace(path: &Path, new: &Path, old: &Path) -> io::Result<()> {
-    let mut done: Vec<(PathBuf, PathBuf)> = Vec::new();
-    let steps = [
-        (beside(path, "-shm"), beside(old, "-shm")),
-        (beside(path, "-wal"), beside(old, "-wal")),
-        (path.to_owned(), old.to_owned()),
-        (new.to_owned(), path.to_owned()),
-    ];
-    for (from, to) in steps {
-        match fs::rename(&from, &to) {
-            Ok(()) => done.push((from, to)),
-            // SQLite does not always leave its working files.
-            Err(error) if error.kind() == io::ErrorKind::NotFound && working(&from) => {}
-            Err(error) => {
-                // Every one is tried, and the first failure is what is told.
-                for (from, to) in done.iter().rev() {
-                    let _ = fs::rename(to, from);
-                }
-                return Err(error);
-            }
-        }
-    }
+/// Encrypts the database at `path`, which has no encryption, with `key`.
+pub(crate) fn encrypt(path: &Path, key: &DatabaseKey, patience: Patience) -> Result<(), OpenError> {
+    encrypt_with(path, key, patience, &|_| {})?;
+    tracing::info!("the database was encrypted");
     Ok(())
 }
 
-fn working(file: &Path) -> bool {
-    let name = file.as_os_str().to_string_lossy();
-    name.ends_with("-shm") || name.ends_with("-wal")
+fn encrypt_with(
+    path: &Path,
+    key: &DatabaseKey,
+    patience: Patience,
+    reached: &dyn Fn(Step),
+) -> Result<(), OpenError> {
+    let making = |error: io::Error| OpenError::system(&error, Stage::Copy);
+    let new = beside(path, ENCRYPTED);
+
+    let source = fold(path, patience)?;
+    reached(Step::Folded);
+    // What an earlier try left.
+    for file in [&new, &beside(&new, "-journal")] {
+        remove(file, patience).map_err(making)?;
+    }
+    export(&source, &new, key)?;
+    reached(Step::Exported);
+    when_free(patience, || {
+        fs::OpenOptions::new().write(true).open(&new)?.sync_all()
+    })
+    .map_err(making)?;
+    check(&source, &new, key)?;
+    reached(Step::Checked);
+
+    drop(source);
+    // SQLite would read a write log of the old file as one of the new.
+    let log = beside(path, "-wal");
+    if fs::metadata(&log).is_ok_and(|log| log.len() > 0) {
+        return Err(OpenError::found(OpenFailure::UpdateFailed, "WriteLog"));
+    }
+    let placing = |error: io::Error| OpenError::system(&error, Stage::Update);
+    for file in [&log, &beside(path, "-shm")] {
+        remove(file, patience).map_err(placing)?;
+    }
+    when_free(patience, || fs::rename(&new, path)).map_err(placing)?;
+    reached(Step::Replaced);
+    Ok(())
 }
 
-fn whole(conn: &Connection) -> rusqlite::Result<bool> {
-    let answer: String = conn.query_row("PRAGMA integrity_check(1)", [], |row| row.get(0))?;
-    Ok(answer == "ok")
+/// A connection that nobody can read or write beside, to a database that passed
+/// its check and has every row in its one file. SQLite folds the write log, and
+/// a cut in the middle of that loses nothing.
+fn fold(path: &Path, patience: Patience) -> Result<Connection, OpenError> {
+    let failed = |error: rusqlite::Error| OpenError::sqlite(&error, Stage::Source);
+    let conn = Connection::open(path).map_err(failed)?;
+    conn.busy_timeout(patience.total).map_err(failed)?;
+    // Until the check has passed, closing folds nothing.
+    let keep = DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE;
+    conn.set_db_config(keep, true).map_err(failed)?;
+    conn.pragma_update(Some("main"), "locking_mode", "EXCLUSIVE")
+        .map_err(failed)?;
+    conn.execute_batch("BEGIN EXCLUSIVE; COMMIT")
+        .map_err(failed)?;
+    if !whole(&conn).map_err(failed)? {
+        return Err(OpenError::found(OpenFailure::Damaged, "Check"));
+    }
+    let mode: String = conn
+        .query_row("PRAGMA main.journal_mode = DELETE", [], |row| row.get(0))
+        .map_err(failed)?;
+    if mode == "delete" {
+        Ok(conn)
+    } else {
+        Err(OpenError::found(OpenFailure::CopyFailed, "WriteLog"))
+    }
 }
 
-/// The path with `suffix` at its very end, as SQLite names its working files.
-fn beside(path: &Path, suffix: &str) -> PathBuf {
-    let mut name = path.as_os_str().to_owned();
-    name.push(suffix);
-    name.into()
+/// Writes everything `source` holds to a new file that `key` opens.
+fn export(source: &Connection, new: &Path, key: &DatabaseKey) -> Result<(), OpenError> {
+    let failed = |error: rusqlite::Error| OpenError::sqlite(&error, Stage::Copy);
+    let name = new
+        .to_str()
+        .ok_or_else(|| OpenError::found(OpenFailure::CopyFailed, "Path"))?;
+    let number: i64 = source
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .map_err(failed)?;
+    source
+        .execute("ATTACH DATABASE ?1 AS new KEY ?2", [name, &key.raw()])
+        .map_err(failed)?;
+    source
+        .query_row("SELECT sqlcipher_export('new')", [], |_| Ok(()))
+        .map_err(failed)?;
+    // The export leaves the schema number out.
+    source
+        .pragma_update(Some("new"), "user_version", number)
+        .map_err(failed)?;
+    source.execute_batch("DETACH DATABASE new").map_err(failed)
+}
+
+/// Reads the new file back, which must be whole and hold the same.
+fn check(source: &Connection, new: &Path, key: &DatabaseKey) -> Result<(), OpenError> {
+    let same = || {
+        let written = Connection::open_with_flags(new, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        key.unlock(&written)?;
+        Ok(whole(&written)? && contents::same(source, &written)?)
+    };
+    match same() {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(OpenError::found(OpenFailure::CopyFailed, "Check")),
+        Err(error) => Err(OpenError::sqlite(&error, Stage::Copy)),
+    }
 }

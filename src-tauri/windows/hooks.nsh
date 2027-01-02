@@ -23,6 +23,7 @@
     ; The key of the database, unless a file that it opens could not be
     ; deleted. Without a word if it stays.
     ${IfNot} ${FileExists} "$LOCALAPPDATA\${BUNDLEID}\elepe.db"
+    ${AndIfNot} ${FileExists} "$LOCALAPPDATA\${BUNDLEID}\elepe.db-wal"
     ${AndIfNot} ${FileExists} "$LOCALAPPDATA\${BUNDLEID}\backups\*.*"
       System::Call 'advapi32::CredDeleteW(w "database-key.elepe", i 1, i 0)'
     ${EndIf}

@@ -201,20 +201,12 @@ Then add the new script and its fingerprint. A failing test prints the value to 
 `elepe.db`, its write log and the copies in `backups` are encrypted with SQLCipher, under a random key that each copy of Elepé makes on its first start. The key is in the OS credential store, as `database-key.elepe` for the release copy and `database-key.elepe-dev` for a development one. **Without it nobody can read the files**, so a folder copied to another computer does not open there.
 
 - A start with a database and no key, or with a credential store that does not answer, fails with `code=NoKey` and changes no file. `kind` says which it was: `Missing`, `Store`, `Shape` (the entry holds something else), or `Random` and `NotKept` on a first start.
-- SQLite gives the same answer for a broken file, one of another key and one with no encryption. All three are `Damaged`.
+- SQLite gives the same answer for a broken file and one of another key. Both are `Damaged`.
 - To look inside one by hand, open it with SQLCipher 4 and give the key first: `PRAGMA key = "x'<the 64 digits>'";`. Never write the key in a file, a command or an issue.
 - To begin again without the old key, close Elepé, move `elepe.db`, `elepe.db-wal`, `elepe.db-shm` and `backups` to another folder, and open it. With `kind=Shape`, also remove the entry in Credential Manager.
 - Windows keeps the entry in the user's profile. On a work account whose credentials roam, two computers would share one entry, and the key of one could replace the key of the other. Accepted: the library for credentials offers no other way.
 
-A database made by a build before the encryption does not open. Close Elepé and convert it, naming the copy:
-
-```bash
-cargo run -p elepe --example encrypt -- development   # or: release
-```
-
-The old file stays beside the new one as `elepe.db-plain`, with its working files. Delete them once you have seen your shelf and history. Copies in `backups` are not converted, and "Delete everything" does not know the `-plain` files.
-
-If the tool is cut short, nothing is lost: every row is in the `-plain` files, or still in the old ones. If there is no `elepe.db`, do not open Elepé. Give each `elepe.db-plain`, `elepe.db-plain-wal` and `elepe.db-plain-shm` its name without `-plain`, delete `elepe.db-encrypted`, and run the tool again.
+A database with no encryption, such as the one that who comes from 1.0.0 copies by hand, is encrypted on the first start that finds it. The new file is written beside it as `elepe.db-encrypted`, read back and compared row by row, and only then takes its name, in one rename. A start that is cut short leaves the old file whole, and the next one does it again. A file that is damaged or in use stays as it was, and the start fails with its case. Nothing without encryption is left in that folder, except for copies in `backups` that a build before the encryption made.
 
 ## Copies of the database
 

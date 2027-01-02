@@ -7,16 +7,16 @@
 //! when the listener deletes everything ([`remove_all`]), and never otherwise.
 
 use std::path::{Path, PathBuf};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{fs, io, thread};
 
 use elepe_core::model::UtcMillis;
 use rusqlite::{Connection, OpenFlags};
 use rusqlite_migration::Migrations;
 
-use crate::contents;
 use crate::key::DatabaseKey;
 use crate::open::{self, OpenError, OpenFailure, Patience, Stage};
+use crate::{contents, convert};
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -92,7 +92,7 @@ fn user_version(conn: &Connection) -> rusqlite::Result<i64> {
 }
 
 /// Whether the whole file passes SQLite's check.
-fn whole(conn: &Connection) -> rusqlite::Result<bool> {
+pub(crate) fn whole(conn: &Connection) -> rusqlite::Result<bool> {
     let answer: String = conn.query_row("PRAGMA quick_check(1)", [], |row| row.get(0))?;
     Ok(answer == "ok")
 }
@@ -132,8 +132,8 @@ fn copy(
     Ok("New")
 }
 
-/// Removes one file of our own unfinished copy. It may be missing.
-fn remove(file: &Path, patience: Patience) -> io::Result<()> {
+/// Removes one file of our own, such as an unfinished copy. It may be missing.
+pub(crate) fn remove(file: &Path, patience: Patience) -> io::Result<()> {
     when_free(patience, || match fs::remove_file(file) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         removed => removed,
@@ -246,6 +246,27 @@ fn is_ours(name: &str) -> bool {
     name == UNFINISHED || number().is_some_and(|number| is_finished_copy(name, number))
 }
 
+/// Whether the database at `path` has a finished copy that is encrypted. One
+/// that cannot be read counts.
+pub(crate) fn any_encrypted(path: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(path.with_file_name(FOLDER)) else {
+        return false;
+    };
+    let at_once = Patience {
+        total: Duration::ZERO,
+        step: Duration::ZERO,
+    };
+    entries.flatten().any(|entry| {
+        let name = entry.file_name();
+        name.to_str()
+            .is_some_and(|name| name != UNFINISHED && is_ours(name))
+            // Not what SQLite keeps beside a copy.
+            && entry.path().extension().is_some_and(|end| end == "db")
+            && open::holds_something(&entry.path())
+            && !convert::is_plain(&entry.path(), at_once).unwrap_or(false)
+    })
+}
+
 /// Removes every copy of the database at `path`. A file that is not ours stays,
 /// and then so does the folder.
 pub(crate) fn remove_all(path: &Path, patience: Patience) -> io::Result<()> {
@@ -277,7 +298,10 @@ fn taken(file: &Path) -> io::Result<bool> {
 
 /// Does `work` again while another program holds the file: a scanner may hold
 /// one that was just written for a moment.
-fn when_free(patience: Patience, mut work: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+pub(crate) fn when_free(
+    patience: Patience,
+    mut work: impl FnMut() -> io::Result<()>,
+) -> io::Result<()> {
     let deadline = Instant::now() + patience.total;
     loop {
         match work() {
