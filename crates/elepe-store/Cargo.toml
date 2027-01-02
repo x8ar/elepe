@@ -8,6 +8,11 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[features]
+# The conversion of a database with no encryption. Only the tool that the
+# maintainer runs turns it on, so it is in no program that ships.
+convert = []
+
 [dependencies]
 elepe-core = { path = "../elepe-core" }
 async-trait.workspace = true

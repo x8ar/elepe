@@ -70,6 +70,8 @@ minisign = "0.11.0"
 # release key.
 minisign-verify = "0.3.2"
 elepe-core = { path = "../crates/elepe-core", features = ["fakes"] }
+# Only for the `encrypt` example.
+elepe-store = { path = "../crates/elepe-store", features = ["convert"] }
 # Only for the database of an older schema in the log test.
 rusqlite = "0.40.2"
 tokio = { version = "1.53.2", features = ["macros", "rt", "test-util"] }
